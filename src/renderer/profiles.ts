@@ -39,6 +39,51 @@ export function mountProfiles(
   const model = get<HTMLInputElement>("profile-model");
   const imageMode = get<HTMLSelectElement>("profile-image-mode");
   const imageReader = get<HTMLSelectElement>("profile-image-reader");
+  const addReader = get<HTMLButtonElement>("profile-reader-add");
+  const setupConnection = get<HTMLInputElement>("setup-connection");
+  const setupPurpose = get<HTMLSelectElement>("setup-image-purpose");
+  let addingReader = false;
+  const readerEndpoint = get<HTMLInputElement>("profile-reader-endpoint");
+  const readerKey = get<HTMLInputElement>("profile-reader-key");
+  const readerRemoveKey = get<HTMLInputElement>("profile-reader-key-remove");
+  const readerEdit = get<HTMLElement>("profile-reader-edit");
+  const selectedReader = () =>
+    settings?.agents
+      .find((agent) => agent.id === select.value)
+      ?.imageModels?.find(
+        (route) =>
+          route.connectionId === imageSettings().connectionId &&
+          route.model === imageSettings().model,
+      );
+  let readerSelection = "";
+  let readerBaseUrl = "";
+  const readerEdited = () =>
+    !readerEdit.hidden &&
+    (readerEndpoint.value !== readerBaseUrl || readerKey.value !== "" || readerRemoveKey.checked);
+  const populateReader = () => {
+    const route = selectedReader();
+    readerEdit.hidden = route?.isDefault !== false;
+    readerSelection = imageReader.value;
+    readerBaseUrl = route?.baseUrl ?? "";
+    readerEndpoint.value = readerBaseUrl;
+    readerKey.value = "";
+    readerRemoveKey.checked = false;
+    readerKey.disabled = false;
+    readerKey.placeholder = route?.keyConfigured
+      ? "Set — leave blank to keep"
+      : "Not set — enter API key";
+  };
+  imageReader.addEventListener("change", () => {
+    if (readerEdited() && !root.defaultView!.confirm("Discard unsaved reader edits?")) {
+      imageReader.value = readerSelection;
+      return;
+    }
+    populateReader();
+  });
+  readerRemoveKey.addEventListener("change", () => {
+    readerKey.disabled = readerRemoveKey.checked;
+    readerKey.value = "";
+  });
   const imagePurpose = get<HTMLSelectElement>("profile-image-purpose");
   const imageFields = get<HTMLElement>("profile-image-reader-fields");
   const imageSettings = (): ImageSettings => {
@@ -349,6 +394,7 @@ export function mountProfiles(
     const agent = settings?.agents.find((item) => item.id === select.value);
     if (!agent || !settings) return;
     displayedAgent = agent.id;
+    addReader.hidden = agent.provider === "echo";
     model.value = agent.model;
     endpoint.value = agent.baseUrl;
     imageMode.value = agent.imageInput?.mode ?? "off";
@@ -358,6 +404,7 @@ export function mountProfiles(
     for (const route of agent.imageModels ?? []) {
       if (!route.supported) continue;
       const option = root.createElement("option");
+      option.value = JSON.stringify([route.connectionId, route.model]);
       option.textContent = `${route.connectionId} · ${route.model}`;
       option.dataset.connection = route.connectionId;
       option.dataset.model = route.model;
@@ -366,6 +413,7 @@ export function mountProfiles(
         route.model === agent.imageInput?.model;
       imageReader.append(option);
     }
+    populateReader();
     key.value = "";
     key.placeholder = agent.keyConfigured ? "Set — leave blank to keep" : "Not set — enter API key";
     removeKey.checked = false;
@@ -385,6 +433,7 @@ export function mountProfiles(
     const selected = select.value;
     settings = value;
     addingProfile = false;
+    addingReader = false;
     renderProfileForm();
     get<HTMLElement>("settings-eyebrow").textContent = value.setupRequired ? "Setup" : "OpenMinion";
     get<HTMLElement>("profile-import-note").hidden = value.setupRequired;
@@ -417,29 +466,47 @@ export function mountProfiles(
     }
   };
   const renderProfileForm = () => {
-    setupFields.hidden = !settings?.setupRequired && !addingProfile;
-    fields.hidden = Boolean(settings?.setupRequired || addingProfile);
+    const creating = addingProfile || addingReader;
+    setupFields.hidden = !settings?.setupRequired && !creating;
+    fields.hidden = Boolean(settings?.setupRequired || creating);
     setupAgent.disabled = !addingProfile;
     get<HTMLElement>("setup-agent-fields").hidden = !addingProfile;
-    get<HTMLElement>("setup-legend").textContent = addingProfile
-      ? "Add an agent profile"
-      : "Set up your first agent";
-    addProfile.hidden = !settings || settings.setupRequired || addingProfile;
-    cancelAddProfile.hidden = !addingProfile;
-    save.textContent = addingProfile
-      ? "Create and apply"
-      : settings?.setupRequired
-        ? "Set up and start"
-        : "Save and apply";
+    get<HTMLElement>("setup-reader-fields").hidden = !addingReader;
+    setupConnection.disabled = !addingReader;
+    for (const id of [
+      "setup-check-fields",
+      "setup-images-fields",
+      "setup-check-note",
+      "setup-images-note",
+    ])
+      get<HTMLElement>(id).hidden = addingReader;
+    get<HTMLElement>("setup-legend").textContent = addingReader
+      ? "Add an image reader"
+      : addingProfile
+        ? "Add an agent profile"
+        : "Set up your first agent";
+    addProfile.hidden = !settings || settings.setupRequired || creating;
+    cancelAddProfile.hidden = !creating;
+    save.textContent = addingReader
+      ? "Add reader and apply"
+      : addingProfile
+        ? "Create and apply"
+        : settings?.setupRequired
+          ? "Set up and start"
+          : "Save and apply";
   };
   const setPending = (value: boolean) => {
     pending = value;
-    fields.disabled = value || settings === null || settings.setupRequired || addingProfile;
-    setupFields.disabled = value || !(settings?.setupRequired || addingProfile) || !presets.length;
+    fields.disabled =
+      value || settings === null || settings.setupRequired || addingProfile || addingReader;
+    setupFields.disabled =
+      value || !(settings?.setupRequired || addingProfile || addingReader) || !presets.length;
     save.disabled =
-      value || settings === null || ((settings.setupRequired || addingProfile) && !presets.length);
-    importButton.disabled = value || settings === null || addingProfile;
-    addProfile.disabled = cancelAddProfile.disabled = value;
+      value ||
+      settings === null ||
+      ((settings.setupRequired || addingProfile || addingReader) && !presets.length);
+    importButton.disabled = value || settings === null || addingProfile || addingReader;
+    addProfile.disabled = addReader.disabled = cancelAddProfile.disabled = value;
     close.disabled = value;
     demo.disabled = value;
   };
@@ -479,32 +546,42 @@ export function mountProfiles(
       populatePreset();
     } else status.textContent = listed.error.message;
   };
-  addProfile.addEventListener("click", async () => {
+  const beginSetup = async (reader: boolean) => {
     if (pending || !settings) return;
-    addingProfile = true;
+    addingReader = reader;
+    addingProfile = !reader;
     setupAgent.value = "";
+    setupConnection.value = "";
     setupKey.value = "";
+    setupPurpose.value = imagePurpose.value;
     presets = [];
     renderProfileForm();
     setPending(true);
     status.textContent = "Loading providers…";
     try {
       await loadPresets();
-      if (presets.length) status.textContent = "";
+      if (presets.length)
+        status.textContent = reader
+          ? "Choose a local or remote image-capable model. Image reading is not tested during setup."
+          : "";
     } catch {
       status.textContent = "Could not load providers. Cancel and try again.";
     } finally {
       setPending(false);
-      setupAgent.focus();
+      (reader ? setupConnection : setupAgent).focus();
     }
-  });
+  };
+  addProfile.addEventListener("click", () => beginSetup(false));
+  addReader.addEventListener("click", () => beginSetup(true));
   cancelAddProfile.addEventListener("click", () => {
+    const wasReader = addingReader;
+    addingReader = false;
     addingProfile = false;
     setupKey.value = "";
     renderProfileForm();
     setPending(false);
     status.textContent = "";
-    addProfile.focus();
+    (wasReader ? addReader : addProfile).focus();
   });
   const show = async (known?: ProfileSettings, section: Section = "profiles") => {
     returnFocus = root.activeElement as HTMLElement;
@@ -565,6 +642,7 @@ export function mountProfiles(
   });
   dialog.addEventListener("close", () => {
     key.value = "";
+    readerKey.value = "";
     setupKey.value = "";
     for (const field of credentials) {
       field.input.value = "";
@@ -580,6 +658,7 @@ export function mountProfiles(
         endpoint.value !== agent.baseUrl ||
         key.value !== "" ||
         removeKey.checked ||
+        readerEdited() ||
         imageMode.value !== (agent.imageInput?.mode ?? "off") ||
         (imageMode.value === "separate" &&
           (imageSettings().connectionId !== agent.imageInput?.connectionId ||
@@ -704,34 +783,44 @@ export function mountProfiles(
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!settings || pending) return;
-    if (settings.setupRequired || addingProfile) {
+    if (settings.setupRequired || addingProfile || addingReader) {
       if (
-        addingProfile &&
+        (addingProfile || addingReader) &&
         (profileEdited() ||
           credentials.some((field) => field.input.value || field.remove.checked)) &&
-        !root.defaultView!.confirm("Discard unsaved settings edits and create the new profile?")
+        !root.defaultView!.confirm("Discard unsaved settings edits and continue setup?")
       )
         return;
       setPending(true);
-      const checkProvider = setupCheck.checked;
+      const checkProvider = !addingReader && setupCheck.checked;
       status.textContent = checkProvider
         ? "Testing the connection with OpenMinion…"
         : "Setting up your agent with OpenMinion…";
       try {
         const result = await api.profiles.setup({
           revision: settings.revision,
-          ...(addingProfile ? { agentId: setupAgent.value.trim() } : {}),
+          ...(addingReader
+            ? {
+                agentId: select.value,
+                connectionId: setupConnection.value.trim(),
+                imagePurpose: setupPurpose.value as "describe" | "text",
+              }
+            : addingProfile
+              ? { agentId: setupAgent.value.trim() }
+              : {}),
           presetId: setupProvider.value,
           model: setupModel.value.trim(),
           baseUrl: setupEndpoint.value.trim(),
           apiKey: setupKey.value.trim(),
           checkProvider,
-          supportsImages: setupImages.checked,
+          supportsImages: addingReader || setupImages.checked,
         });
         if (result.ok)
           finish(
             result.value,
-            setupResultMessage(result.value.providerCheck, result.value.daemon.reachable),
+            addingReader && result.value.daemon.reachable
+              ? "Image reader saved; chat model unchanged. Send a sample image to test reading."
+              : setupResultMessage(result.value.providerCheck, result.value.daemon.reachable),
           );
         else status.textContent = result.error.message;
       } catch {
@@ -750,6 +839,14 @@ export function mountProfiles(
       imageInput: imageSettings(),
       credentials: {},
     };
+    if (imageMode.value === "separate" && !readerEdit.hidden) {
+      input.reader = {
+        connectionId: imageSettings().connectionId,
+        baseUrl: readerEndpoint.value.trim(),
+      };
+      if (readerRemoveKey.checked) input.reader.apiKey = null;
+      else if (readerKey.value.trim()) input.reader.apiKey = readerKey.value.trim();
+    }
     if (removeKey.checked) input.apiKey = null;
     else if (key.value.trim()) input.apiKey = key.value.trim();
     for (const field of credentials) {

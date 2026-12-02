@@ -15,6 +15,7 @@ function profilePage(
     tagName = "DIV";
     value = "";
     checked = false;
+    selected = false;
     disabled = false;
     hidden = false;
     open = false;
@@ -35,7 +36,8 @@ function profilePage(
     }
     append(...children: Element[]) {
       this.children.push(...children);
-      if (this.tagName === "SELECT" && !this.value && children[0]) this.value = children[0].value;
+      if (this.tagName === "SELECT" && children[0] && (!this.value || children[0].selected))
+        this.value = children[0].value;
     }
     replaceChildren(...children: Element[]) {
       this.children = children;
@@ -66,7 +68,9 @@ function profilePage(
     if (existing) return existing;
     const node = create();
     node.id = id;
-    if (["profile-agent", "identity-agent", "setup-provider"].includes(id)) {
+    if (
+      ["profile-agent", "identity-agent", "setup-provider", "profile-image-reader"].includes(id)
+    ) {
       node.tagName = "SELECT";
     }
     return node;
@@ -705,5 +709,90 @@ describe("additional profile creation", () => {
     page.get("close-settings").dispatch("click");
     expect(page.get("setup-key").value).toBe("");
     expect(page.get("credential-TAVILY_API_KEY").value).toBe("");
+  });
+});
+
+describe("image reader setup", () => {
+  it("adds a reader to the selected agent without claiming a provider test", async () => {
+    const page = profilePage();
+    await page.get("show-settings").dispatch("click");
+    await vi.waitFor(() => expect(page.get("profile-agent").value).toBe("first"));
+    await page.get("profile-reader-add").dispatch("click");
+    expect(page.get("setup-reader-fields").hidden).toBe(false);
+    expect(page.get("setup-check-fields").hidden).toBe(true);
+    expect(page.get("setup-agent").disabled).toBe(true);
+    page.get("setup-connection").value = "reader";
+    page.get("setup-image-purpose").value = "text";
+    page.get("setup-key").value = "reader-secret";
+    page.get("setup-check-provider").checked = true;
+    await page.get("profile-form").dispatch("submit");
+    expect(page.setup).toHaveBeenCalledWith(
+      expect.objectContaining({
+        agentId: "first",
+        connectionId: "reader",
+        imagePurpose: "text",
+        apiKey: "reader-secret",
+        supportsImages: true,
+        checkProvider: false,
+      }),
+    );
+    expect(page.get("setup-fields").hidden).toBe(false);
+    page.get("profile-add-cancel").dispatch("click");
+    expect(page.get("setup-key").value).toBe("");
+    expect(page.get("profile-agent").value).toBe("first");
+  });
+
+  it("keeps reader edits on a cancelled switch and sends only the selected reader on save", async () => {
+    const page = profilePage("first", async (settings) => {
+      settings.agents[0].imageInput = {
+        mode: "separate",
+        connectionId: "reader",
+        model: "vision",
+        purpose: "text",
+      };
+      settings.agents[0].imageModels = ["reader", "other-reader"].map((connectionId) => ({
+        connectionId,
+        model: "vision",
+        supported: true,
+        isDefault: false,
+        baseUrl: "http://localhost:1234/v1",
+        keyConfigured: true,
+      }));
+      return { ok: true, value: settings };
+    });
+    await page.get("show-settings").dispatch("click");
+    await vi.waitFor(() => expect(page.get("profile-agent").value).toBe("first"));
+    const reader = page.get("profile-image-reader");
+    expect(page.get("profile-reader-edit").hidden).toBe(false);
+    page.get("profile-reader-key").value = "replacement";
+    reader.value = JSON.stringify(["other-reader", "vision"]);
+    reader.dispatch("change");
+    expect(reader.value).toBe(JSON.stringify(["reader", "vision"]));
+    expect(page.get("profile-reader-key").value).toBe("replacement");
+    page.get("profile-agent").value = "second";
+    page.get("profile-agent").dispatch("change");
+    expect(page.get("profile-agent").value).toBe("first");
+    await page.get("profile-form").dispatch("submit");
+    expect(page.save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reader: {
+          connectionId: "reader",
+          baseUrl: "http://localhost:1234/v1",
+          apiKey: "replacement",
+        },
+      }),
+    );
+    page.confirm.mockReturnValue(true);
+    reader.value = JSON.stringify(["other-reader", "vision"]);
+    reader.dispatch("change");
+    expect(page.get("profile-reader-key").value).toBe("");
+    page.get("profile-reader-key-remove").checked = true;
+    page.get("profile-reader-key-remove").dispatch("change");
+    await page.get("profile-form").dispatch("submit");
+    expect(page.save).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        reader: { connectionId: "other-reader", baseUrl: "http://localhost:1234/v1", apiKey: null },
+      }),
+    );
   });
 });
