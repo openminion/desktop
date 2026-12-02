@@ -23,7 +23,14 @@ export type AgentProfile = {
   baseUrl: string;
   keyConfigured: boolean;
   imageInput?: ImageSettings;
-  imageModels?: { connectionId: string; model: string; supported: boolean }[];
+  imageModels?: {
+    connectionId: string;
+    model: string;
+    supported: boolean;
+    baseUrl?: string;
+    keyConfigured?: boolean;
+    isDefault?: boolean;
+  }[];
 };
 
 export type ProfileSettings = {
@@ -44,8 +51,10 @@ export type SetupPreset = {
 
 export type ProfileSetupInput = {
   revision: string;
-  // Present only when creating an additional profile; existing IDs are rejected.
+  // An existing agent is required when connectionId adds an image reader.
   agentId?: string;
+  connectionId?: string;
+  imagePurpose?: "describe" | "text";
   presetId: string;
   model: string;
   baseUrl: string;
@@ -68,6 +77,7 @@ export type ProfileSaveInput = {
   baseUrl: string;
   makeDefault: boolean;
   imageInput?: ImageSettings;
+  reader?: { connectionId: string; baseUrl: string; apiKey?: string | null };
   // Omitted means keep; null removes the saved value.
   apiKey?: string | null;
   credentials: Record<string, string | null>;

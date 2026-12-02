@@ -490,6 +490,7 @@ PYTHONPATH=/path/to/core/src npm run electron-check:images
 
 This launches native Electron and the source daemon with a controlled HTTP
 provider. It checks selected-image preview/removal without inference, image-only
-native send, Settings persistence, and separate-reader delivery. The chooser
+native send, adding a reader through Settings, editing its credential without
+changing the chat connection, and separate-reader delivery. The chooser
 returns a consented repository fixture. This does not prove OS-picker interaction,
 screen-recording permission, real-model understanding or a released runtime.

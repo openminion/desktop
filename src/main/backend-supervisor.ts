@@ -538,13 +538,16 @@ export class DaemonSupervisor {
         !(status.reachable ? this.#owns(status, this.#daemon) : status.pid === this.#daemon.pid)
       )
         throw new Error("daemon_ownership_unverified");
-      this.#chatConnected = (await this.client.list({ limit: 1 })).ok;
+      const listed = await this.client.list({ limit: 1 });
       const capabilities = await this.client.capabilities();
       this.#capabilities = capabilities.ok ? capabilities.value : [];
-      if (!status.reachable && !this.#chatConnected) throw new Error("daemon_unavailable");
+      this.#chatConnected = listed.ok && capabilities.ok;
+      if (!status.reachable && !listed.ok) throw new Error("daemon_unavailable");
       this.#errorCode = null;
     } catch (error) {
       this.#errorCode = normalizeErrorCode(error, "daemon_status_failed");
+      this.#chatConnected = false;
+      this.#capabilities = [];
       this.lifecycle.move("degraded");
     }
     return this.snapshot();
@@ -649,7 +652,7 @@ export class DaemonSupervisor {
         this.lifecycle.current === "running" && this.#chatConnected
           ? "ready"
           : this.lifecycle.current,
-      reachable: this.lifecycle.current === "running",
+      reachable: this.lifecycle.current === "running" && this.#chatConnected,
       daemonVersion: this.#daemonVersion,
       protocol: null,
       configId: null,
@@ -710,10 +713,11 @@ export class DaemonSupervisor {
         current.endpoint_status === "unreachable"
       ) {
         this.lifecycle.move("running");
-        this.#chatConnected = (await this.client.list({ limit: 1 })).ok;
+        const listed = await this.client.list({ limit: 1 });
         const capabilities = await this.client.capabilities();
         this.#capabilities = capabilities.ok ? capabilities.value : [];
-        if (this.#chatConnected) return this.snapshot();
+        this.#chatConnected = listed.ok && capabilities.ok;
+        if (listed.ok) return this.snapshot();
         throw new Error("daemon_ownership_unverified");
       }
       let launchingUpdate = false;
@@ -782,9 +786,10 @@ export class DaemonSupervisor {
       this.lifecycle.move("running");
       // A completed, schema-validated public request proves the chat transport;
       // reachability alone does not fabricate runtime version/capabilities.
-      this.#chatConnected = (await this.client.list({})).ok;
+      const listed = await this.client.list({});
       const capabilities = await this.client.capabilities();
       this.#capabilities = capabilities.ok ? capabilities.value : [];
+      this.#chatConnected = listed.ok && capabilities.ok;
       if (launchingUpdate) {
         if (!this.#chatConnected) throw new Error("runtime_health_failed");
         this.#options.store!.completeRuntimeLaunch();

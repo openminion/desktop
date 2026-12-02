@@ -67,6 +67,7 @@ await writeFile(
         image_input: { mode: "native" },
         model_connections: {
           vision: {
+            default: true,
             provider: "openai",
             models: ["vision-fixture"],
             image_input: { "vision-fixture": "supported" },
@@ -124,18 +125,50 @@ async function check() {
       if (mode === "separate") {
         await evaluate("document.querySelector('#show-settings').click()");
         await waitFor("!document.querySelector('#profile-save').disabled");
+        const before = JSON.parse(await readFile(join(root, "agents.json"), "utf8"));
+        await evaluate("document.querySelector('#profile-reader-add').click()");
+        await waitFor("!document.querySelector('#setup-fields').disabled");
+        await evaluate(`(() => {
+          document.querySelector('#setup-provider').value = 'custom-openai-compatible';
+          document.querySelector('#setup-provider').dispatchEvent(new Event('change'));
+          document.querySelector('#setup-connection').value = 'reader';
+          document.querySelector('#setup-model').value = 'vision-fixture';
+          document.querySelector('#setup-endpoint').value = 'http://127.0.0.1:${provider.address().port}/v1';
+          document.querySelector('#setup-key').value = 'reader-fixture-only';
+          document.querySelector('#setup-image-purpose').value = 'describe';
+          document.querySelector('#profile-save').click();
+        })()`);
+        await waitFor(
+          "document.querySelector('#profile-status').textContent.includes('Image reader saved') && document.querySelector('#connection-label').textContent === 'Connected'",
+        );
+        const saved = JSON.parse(await readFile(join(root, "agents.json"), "utf8"));
+        assert.deepEqual(
+          saved.agents.vision.provider_config_overrides,
+          before.agents.vision.provider_config_overrides,
+        );
+        assert.partialDeepStrictEqual(saved.providers, before.providers);
+        assert.equal(saved.default_agent, before.default_agent);
+        assert.deepEqual(
+          saved.agents.vision.model_connections.vision,
+          before.agents.vision.model_connections.vision,
+        );
+        assert.equal(saved.agents.vision.image_input.connection_id, "reader");
+        assert.equal(
+          saved.agents.vision.model_connections.reader.provider_config_overrides.api_key,
+          "reader-fixture-only",
+        );
         await evaluate(
-          "document.querySelector('#profile-image-mode').value = 'separate'; document.querySelector('#profile-image-mode').dispatchEvent(new Event('change')); document.querySelector('#profile-save').click()",
+          "document.querySelector('#profile-reader-key').value = 'edited-reader-fixture'; document.querySelector('#profile-save').click()",
         );
         await waitFor(
           "document.querySelector('#profile-status').textContent.includes('Saved and applied') && document.querySelector('#connection-label').textContent === 'Connected'",
         );
-        await evaluate("document.querySelector('#close-settings').click()");
         assert.equal(
-          JSON.parse(await readFile(join(root, "agents.json"), "utf8")).agents.vision.image_input
-            .mode,
-          "separate",
+          JSON.parse(await readFile(join(root, "agents.json"), "utf8")).agents.vision
+            .model_connections.reader.provider_config_overrides.api_key,
+          "edited-reader-fixture",
         );
+        await evaluate("document.querySelector('#close-settings').click()");
       }
       await evaluate("document.querySelector('#new-session').click()");
       await waitFor("!document.querySelector('#attach-image').disabled");
@@ -185,7 +218,7 @@ async function check() {
       assert.equal(await evaluate("document.querySelectorAll('.attachment-chip').length"), 0);
     }
     console.log(
-      "PASS: source Core + native Electron selection, normalized preview, removal without inference, image-only native send, settings switch, and separate reader send. Controlled HTTP provider; no live-model or released-package claim.",
+      "PASS: source Core + native Electron selection, normalized preview, removal without inference, image-only native send, GUI reader creation and credential edit preserving chat, and separate reader send. Controlled HTTP provider; no live-model or released-package claim.",
     );
     exitCode = 0;
   } catch (error) {
