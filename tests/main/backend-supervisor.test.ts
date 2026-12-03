@@ -66,7 +66,7 @@ describe("DaemonSupervisor", () => {
 
     expect(await supervisor.start()).toMatchObject({
       state: "running",
-      reachable: true,
+      reachable: false,
       daemonVersion: null,
       protocol: null,
       capabilities: [],
@@ -74,7 +74,7 @@ describe("DaemonSupervisor", () => {
     expect(supervisor.startAttempts).toBe(1);
     expect(await supervisor.status()).toMatchObject({
       state: "running",
-      reachable: true,
+      reachable: false,
     });
     expect(supervisor.getCommandContext()).toEqual({
       executable,
@@ -261,6 +261,8 @@ describe("DaemonSupervisor", () => {
       value: { sessions: [], nextCursor: null, hasMore: false },
     });
 
+    vi.spyOn(supervisor.client, "capabilities").mockResolvedValue({ ok: true, value: [] });
+
     expect(await supervisor.start()).toMatchObject({ state: "ready" });
     expect(await supervisor.reloadIdentity()).toMatchObject({
       ok: true,
@@ -302,7 +304,7 @@ describe("DaemonSupervisor", () => {
     expect(runCommand.mock.calls.some(([, args]) => args.at(-1) === "stop")).toBe(false);
   });
 
-  it("connects to an adopted daemon when its health probe times out but chat works", async () => {
+  it("keeps an adopted daemon pending until its HTTP endpoint is ready", async () => {
     const root = await temporaryRoot();
     const executable = await fakeExecutable(root);
     await writeFile(join(root, "agents.json"), '{"runtime":{}}');
@@ -334,12 +336,29 @@ describe("DaemonSupervisor", () => {
     });
 
     expect(await supervisor.start()).toMatchObject({
-      state: "ready",
-      reachable: true,
+      state: "running",
+      reachable: false,
+      capabilities: [],
+    });
+    expect(await supervisor.status()).toMatchObject({
+      state: "running",
+      reachable: false,
+      capabilities: [],
+    });
+    vi.spyOn(supervisor.client, "capabilities").mockResolvedValue({
+      ok: true,
+      value: ["turns.images.v1"],
     });
     expect(await supervisor.status()).toMatchObject({
       state: "ready",
       reachable: true,
+      capabilities: ["turns.images.v1"],
+    });
+    runCommand.mockResolvedValue(result(1, JSON.stringify({ reachable: false, pid_alive: false })));
+    expect(await supervisor.status()).toMatchObject({
+      state: "degraded",
+      reachable: false,
+      capabilities: [],
     });
     expect(spawnDaemon).not.toHaveBeenCalled();
     expect(await supervisor.stop()).toEqual({ stopped: false });
@@ -465,6 +484,11 @@ describe("DaemonSupervisor", () => {
               });
         },
       });
+      vi.spyOn(supervisor.client, "list").mockResolvedValue({
+        ok: true,
+        value: { sessions: [], nextCursor: null, hasMore: false },
+      });
+      vi.spyOn(supervisor.client, "capabilities").mockResolvedValue({ ok: true, value: [] });
       await supervisor.start();
       Object.assign(daemon, { exitCode: 1 });
       reachable = false;
@@ -492,12 +516,13 @@ describe("DaemonSupervisor", () => {
   it.each([
     [true, false, undefined],
     [false, false, undefined],
+    [true, false, undefined, false],
     [true, true, undefined],
     [true, false, "pause"],
     [true, false, "pin"],
   ])(
     "persists intent before candidate launch and accepts it only after health (%s)",
-    async (healthy, incompatibleActive, hold) => {
+    async (healthy, incompatibleActive, hold, httpHealthy = true) => {
       const root = await temporaryRoot();
       const store = new DesktopStore(root);
       cleanup.push(async () => store.close());
@@ -560,13 +585,27 @@ describe("DaemonSupervisor", () => {
           });
         },
       });
+      vi.spyOn(supervisor.client, "capabilities").mockResolvedValue(
+        httpHealthy
+          ? { ok: true, value: [] }
+          : {
+              ok: false,
+              error: {
+                code: "daemon_unavailable",
+                message: "HTTP endpoint unavailable",
+                retryable: true,
+                retryAfterMs: null,
+              },
+            },
+      );
+      const ready = healthy && httpHealthy;
       const status = await supervisor.start();
-      expect(status.state).toBe(healthy ? "ready" : "degraded");
-      expect(store.runtimeState().active).toEqual(healthy && !hold ? candidate : null);
-      expect(store.runtimeState().launchIntent).toEqual(healthy ? null : candidate);
+      expect(status.state).toBe(ready ? "ready" : "degraded");
+      expect(store.runtimeState().active).toEqual(ready && !hold ? candidate : null);
+      expect(store.runtimeState().launchIntent).toEqual(ready ? null : candidate);
       if (hold) expect(store.runtimeState().pending).toEqual(candidate);
       await supervisor.stop();
-      if (!healthy) {
+      if (!ready) {
         expect(await supervisor.start()).toMatchObject({
           state: "degraded",
           errorCode: "runtime_recovery_required",

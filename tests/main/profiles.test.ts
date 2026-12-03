@@ -560,6 +560,173 @@ describe("profile settings", () => {
 });
 
 describe("image profile settings", () => {
+  it.each([true, false])(
+    "adds a reader through CLI setup with isolated credentials (key required: %s)",
+    async (requiresKey) => {
+      const { config, path, profiles, run } = await setup();
+      const before = await profiles.read();
+      run.mockImplementation(async (_exe, args, _timeout, environment) => {
+        if (args.includes("--list-providers"))
+          return {
+            exitCode: 0,
+            stderr: "",
+            stdout: providerCatalog(
+              "reader-provider",
+              "Reader",
+              requiresKey ? "MODEL_API_KEY" : null,
+              "http://127.0.0.1:11434/v1",
+              "vision",
+            ),
+          };
+        const candidate = args[args.indexOf("--config") + 1];
+        const value = JSON.parse(await readFile(candidate, "utf8"));
+        if (args.includes("setup")) {
+          expect(args).toEqual(
+            expect.arrayContaining([
+              "--add-model",
+              "--connection",
+              "reader",
+              "--agent",
+              "writer",
+              "--supports-images",
+              "--image-mode",
+              "separate",
+              "--image-purpose",
+              "text",
+            ]),
+          );
+          expect(args).not.toContain("--check-provider");
+          expect(args.join(" ")).not.toContain("new-reader-secret");
+          expect(environment).toEqual(requiresKey ? { MODEL_API_KEY: "new-reader-secret" } : {});
+          value.agents.writer.model_connections = {
+            reader: {
+              provider: "openai",
+              default: false,
+              models: ["vision"],
+              image_input: { vision: "supported" },
+              provider_config_overrides: { base_url: "http://127.0.0.1:11434/v1" },
+            },
+          };
+          value.agents.writer.image_input = {
+            mode: "separate",
+            connection_id: "reader",
+            model: "vision",
+            purpose: "text",
+          };
+          await writeFile(candidate, JSON.stringify(value));
+        }
+        return { exitCode: 0, stderr: "", stdout: JSON.stringify(value) };
+      });
+      const request = {
+        revision: before.revision,
+        agentId: "writer",
+        connectionId: "reader",
+        imagePurpose: "text",
+        presetId: "reader-provider",
+        model: "vision",
+        baseUrl: "http://127.0.0.1:11434/v1",
+        apiKey: requiresKey ? "new-reader-secret" : "",
+        supportsImages: true,
+        checkProvider: false,
+      };
+      const result = await profiles.setup(request, "openminion");
+      expect(result.providerCheck).toBe("not_requested");
+      expect(JSON.stringify(result)).not.toContain("new-reader-secret");
+      const saved = JSON.parse(await readFile(path, "utf8"));
+      expect(saved.default_agent).toBe(config.default_agent);
+      expect(saved.providers).toEqual(config.providers);
+      expect(saved.agents.writer.provider_config_overrides).toEqual(
+        config.agents.writer.provider_config_overrides,
+      );
+      expect(saved.runtime.env).toMatchObject(config.runtime.env);
+      expect(saved.agents.other).toEqual(config.agents.other);
+      expect(saved.agents.writer.model_connections.reader.provider_config_overrides.api_key).toBe(
+        requiresKey ? "new-reader-secret" : undefined,
+      );
+      await expect(
+        profiles.setup({ ...request, revision: result.settings.revision }, "openminion"),
+      ).rejects.toThrow("invalid_request");
+      await expect(
+        profiles.setup({ ...request, connectionId: "another", checkProvider: true }, "openminion"),
+      ).rejects.toThrow("invalid_request");
+      await expect(
+        profiles.setup({ ...request, connectionId: "another" }, "openminion"),
+      ).rejects.toThrow("settings_changed");
+    },
+  );
+
+  it.each([false, undefined])(
+    "edits the selected nondefault reader (default: %s) without exposing secrets",
+    async (defaultFlag) => {
+      const { config, path, profiles, input } = await setup();
+      Object.assign(config.agents.writer, {
+        model_connections: {
+          reader: {
+            provider: "openai",
+            default: defaultFlag,
+            models: ["vision"],
+            image_input: { vision: "supported" },
+            provider_config_overrides: { api_key: "old-secret" },
+          },
+          chat: {
+            provider: "openai",
+            default: true,
+            models: ["vision"],
+            image_input: { vision: "supported" },
+          },
+        },
+      });
+      await writeFile(path, JSON.stringify(config));
+      let view = await profiles.read();
+      const imageInput = {
+        mode: "separate" as const,
+        connectionId: "reader",
+        model: "vision",
+        purpose: "describe" as const,
+      };
+      const reader = {
+        connectionId: "reader",
+        baseUrl: "http://127.0.0.1:1234/v1",
+        apiKey: "replacement-secret" as string | null,
+      };
+      for (const apiKey of ["replacement-secret", undefined, null]) {
+        view = await profiles.save(
+          { ...input, revision: view.revision, imageInput, reader: { ...reader, apiKey } },
+          "openminion",
+        );
+        const saved = JSON.parse(await readFile(path, "utf8"));
+        expect(
+          saved.agents.writer.model_connections.reader.provider_config_overrides,
+        ).toMatchObject({
+          base_url: reader.baseUrl,
+          api_key: apiKey === null ? "" : "replacement-secret",
+          api_key_env: "",
+        });
+        expect(saved.providers).toEqual(config.providers);
+        expect(saved.runtime.env).toMatchObject(config.runtime.env);
+        expect(JSON.stringify(view)).not.toContain("replacement-secret");
+        expect(
+          view.agents[0].imageModels?.find((entry) => entry.connectionId === "reader"),
+        ).toMatchObject({
+          baseUrl: reader.baseUrl,
+          isDefault: false,
+          keyConfigured: apiKey !== null,
+        });
+      }
+      for (const request of [
+        {
+          imageInput: { ...imageInput, connectionId: "chat" },
+          reader: { ...reader, connectionId: "chat" },
+        },
+        { imageInput, reader: { ...reader, connectionId: "chat" } },
+        { imageInput, reader: { ...reader, baseUrl: "https://user:secret@example.com" } },
+      ])
+        await expect(
+          profiles.save({ ...input, revision: view.revision, ...request }, "openminion"),
+        ).rejects.toThrow("invalid_request");
+    },
+  );
+
   it("saves a separate reader without changing chat credentials and rejects unknown capability", async () => {
     const { config, path, profiles, input } = await setup();
     Object.assign(config.agents.writer, {

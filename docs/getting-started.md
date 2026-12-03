@@ -455,8 +455,19 @@ or stop the preview from **Screenshot**. With an image-enabled runtime, choose
 **Include screenshot** and send the selected frame with your message. Image
 files selected through **+** show a removable preview; image-only sends also work.
 Selection and preview do not call a model. Configure **Images and screenshots**
-in Settings to send images to the chat model or a separately configured image
+in Settings: **Send image directly** uses the chat model; **Read image first**
+uses a separate local or remote image-capable model and sends its text evidence
+to the chat model. Choose **Text and visual context** or **Text extraction** for the
 reader. The same image-capable model can serve both roles.
+
+Use **Add image reader** to choose a provider, model, endpoint and credential
+without changing the chat model. Existing separate reader endpoints and keys
+can be edited in the same panel; leave a key blank to keep it. A connection
+marked as the chat default is edited through the ordinary model settings.
+Setup saves and validates configuration; it does not verify image understanding.
+Send a sample image to check the full flow. A local reader keeps image processing
+local, but the extracted text still goes to the configured chat provider.
+Dedicated OCR engines such as Tesseract are not integrated.
 
 This requires the runtime's `turns.images.v1` capability; older published
 runtimes keep text chat available and disable image sending. Native screenshot

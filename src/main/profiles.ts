@@ -94,6 +94,8 @@ export class Profiles {
           ![
             "revision",
             "agentId",
+            "connectionId",
+            "imagePurpose",
             "presetId",
             "model",
             "baseUrl",
@@ -124,6 +126,25 @@ export class Profiles {
         request.agentId.startsWith("-"))
     )
       throw protocolError("invalid_request", "Enter an agent ID without spaces or a leading dash.");
+    const reader = request.connectionId !== undefined;
+    if (
+      reader &&
+      (!request.agentId ||
+        typeof request.connectionId !== "string" ||
+        !request.connectionId ||
+        request.connectionId.length > 512 ||
+        /[\s\0/]/.test(request.connectionId) ||
+        request.connectionId.startsWith("-") ||
+        !["describe", "text"].includes(request.imagePurpose ?? "") ||
+        request.checkProvider ||
+        request.supportsImages !== true)
+    )
+      throw protocolError(
+        "invalid_request",
+        "Choose an agent, a new reader connection ID and reading purpose. Reader setup does not verify image understanding.",
+      );
+    if (!reader && request.imagePurpose !== undefined)
+      throw protocolError("invalid_request", "A reading purpose requires an image reader.");
     validateEndpoint(request.baseUrl);
     if (!request.model.trim() || request.model.startsWith("-"))
       throw protocolError("invalid_request", "Enter a model name.");
@@ -136,10 +157,23 @@ export class Profiles {
     const config = requireRecord(JSON.parse(text));
     const view = settings(config, revision(text));
     if (
+      !reader &&
       request.agentId !== undefined &&
       Object.hasOwn(requireRecord(config.agents), request.agentId)
     )
       throw protocolError("invalid_request", "That agent ID already exists. Choose a new ID.");
+    if (
+      reader &&
+      (!view.agents.some((agent) => agent.id === request.agentId && agent.provider !== "echo") ||
+        Object.hasOwn(
+          record(requireRecord(config.agents)[request.agentId!]).model_connections ?? {},
+          request.connectionId!,
+        ))
+    )
+      throw protocolError(
+        "invalid_request",
+        "Choose an existing chat agent and an unused reader connection ID.",
+      );
     if (!view.setupRequired && request.agentId === undefined)
       throw protocolError(
         "invalid_request",
@@ -175,7 +209,23 @@ export class Profiles {
         request.baseUrl,
       ];
       if (request.checkProvider) setupArgs.push("--check-provider");
-      if (request.supportsImages) setupArgs.push("--supports-images", "--image-mode", "native");
+      if (reader)
+        setupArgs.push(
+          "--add-model",
+          "--connection",
+          request.connectionId!,
+          "--supports-images",
+          "--image-mode",
+          "separate",
+          "--image-reader-connection",
+          request.connectionId!,
+          "--image-reader-model",
+          request.model.trim(),
+          "--image-purpose",
+          request.imagePurpose!,
+        );
+      else if (request.supportsImages)
+        setupArgs.push("--supports-images", "--image-mode", "native");
       const result = await this.run(
         executable,
         setupArgs,
@@ -188,7 +238,17 @@ export class Profiles {
           "OpenMinion could not validate setup. Check the provider, model, URL, and key.",
         );
       const configured = requireRecord(JSON.parse(await readFile(candidate, "utf8")));
-      if (request.agentId !== undefined && preset.requiresKey) {
+      if (reader && preset.requiresKey) {
+        const agent = requireRecord(requireRecord(configured.agents)[request.agentId!]);
+        const connection = requireRecord(
+          requireRecord(agent.model_connections)[request.connectionId!],
+        );
+        connection.provider_config_overrides = {
+          ...record(connection.provider_config_overrides),
+          api_key: request.apiKey.trim(),
+          api_key_env: "",
+        };
+      } else if (request.agentId !== undefined && preset.requiresKey) {
         const agent = requireRecord(requireRecord(configured.agents)[request.agentId]);
         const connection = requireRecord(requireRecord(agent.model_connections)[preset.id]);
         const credential = { api_key: request.apiKey.trim(), api_key_env: "" };
@@ -280,6 +340,23 @@ export class Profiles {
           purpose: image.purpose,
         };
       }
+    }
+    if (value.reader) {
+      const reader = value.reader;
+      const connection = record(record(agent.model_connections)[reader.connectionId]);
+      if (
+        value.imageInput?.mode !== "separate" ||
+        value.imageInput.connectionId !== reader.connectionId ||
+        connection.default === true
+      )
+        throw protocolError(
+          "invalid_request",
+          "Edit the chat connection in model settings; only a separate reader connection can be edited here.",
+        );
+      const patch = { ...record(connection.provider_config_overrides), base_url: reader.baseUrl };
+      if (reader.apiKey !== undefined)
+        Object.assign(patch, { api_key: reader.apiKey ?? "", api_key_env: "" });
+      connection.provider_config_overrides = patch;
     }
     if (value.makeDefault) config.default_agent = value.agentId;
     const env = { ...runtimeEnv(config) };
@@ -502,7 +579,18 @@ function settings(config: Config, hash: string): ProfileSettings {
         imageModels: Object.entries(record(agent.model_connections)).flatMap(
           ([connectionId, entry]) => {
             const connection = requireRecord(entry);
+            const connectionConfig = providerConfig(config, connection);
+            const baseUrl =
+              typeof connectionConfig.base_url === "string" ? connectionConfig.base_url : "";
+            if (baseUrl) validateEndpoint(baseUrl);
             return requireArray(connection.models ?? []).map((model) => ({
+              baseUrl,
+              isDefault: connection.default === true,
+              keyConfigured: Boolean(
+                connectionConfig.api_key ||
+                  env[String(connectionConfig.api_key_env)] ||
+                  process.env[String(connectionConfig.api_key_env)],
+              ),
               connectionId,
               model: requireString(model),
               supported: record(connection.image_input)[String(model)] === "supported",
@@ -536,6 +624,7 @@ function validateSave(input: unknown): ProfileSaveInput {
     "baseUrl",
     "makeDefault",
     "imageInput",
+    "reader",
     "apiKey",
     "credentials",
   ];
@@ -572,6 +661,22 @@ function validateSave(input: unknown): ProfileSaveInput {
       (typeof secret !== "string" || !secret.trim() || secret.length > 16_384)
     )
       throw protocolError("invalid_request", "Enter a nonempty API key or use Remove.");
+  }
+  if (value.reader !== undefined) {
+    const reader = requireRecord(value.reader);
+    if (
+      Object.keys(reader).some((key) => !["connectionId", "baseUrl", "apiKey"].includes(key)) ||
+      typeof reader.connectionId !== "string" ||
+      !reader.connectionId ||
+      reader.connectionId.length > 512 ||
+      typeof reader.baseUrl !== "string" ||
+      reader.baseUrl.length > 2048 ||
+      (reader.apiKey !== undefined &&
+        reader.apiKey !== null &&
+        (typeof reader.apiKey !== "string" || reader.apiKey.length > 16384))
+    )
+      throw protocolError("invalid_request", "Enter valid image reader settings.");
+    validateEndpoint(reader.baseUrl);
   }
   return value as ProfileSaveInput;
 }
