@@ -14,9 +14,10 @@ and [Desktop Commands](docs/commands.md) for today's supported boundary.
 
 ## 0.0.14 - 2026-12-02
 
-This unsigned development release refreshes all-platform packages against
-OpenMinion 0.1.25. It includes no Desktop application code changes after
-0.0.13 and is not signed, notarized, stable, or eligible for automatic updates.
+This unsigned development release adds separate image-reader setup and credential
+editing in Settings without changing the chat model. It also requires the daemon
+capability check to succeed before reporting chat as ready. The all-platform
+packages are not signed, notarized, stable, or eligible for automatic updates.
 
 ## 0.0.13 - 2026-11-21
 
