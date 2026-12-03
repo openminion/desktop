@@ -46,7 +46,7 @@ export function mountProfiles(
   const readerEndpoint = get<HTMLInputElement>("profile-reader-endpoint");
   const readerKey = get<HTMLInputElement>("profile-reader-key");
   const readerRemoveKey = get<HTMLInputElement>("profile-reader-key-remove");
-  const readerEdit = get<HTMLElement>("profile-reader-edit");
+  const readerEdit = get<HTMLFieldSetElement>("profile-reader-edit");
   const selectedReader = () =>
     settings?.agents
       .find((agent) => agent.id === select.value)
@@ -56,13 +56,14 @@ export function mountProfiles(
           route.model === imageSettings().model,
       );
   let readerSelection = "";
+  let loadedReaderSelection = "";
   let readerBaseUrl = "";
   const readerEdited = () =>
     !readerEdit.hidden &&
     (readerEndpoint.value !== readerBaseUrl || readerKey.value !== "" || readerRemoveKey.checked);
   const populateReader = () => {
     const route = selectedReader();
-    readerEdit.hidden = route?.isDefault !== false;
+    readerEdit.disabled = readerEdit.hidden = route?.isDefault !== false;
     readerSelection = imageReader.value;
     readerBaseUrl = route?.baseUrl ?? "";
     readerEndpoint.value = readerBaseUrl;
@@ -85,7 +86,7 @@ export function mountProfiles(
     readerKey.value = "";
   });
   const imagePurpose = get<HTMLSelectElement>("profile-image-purpose");
-  const imageFields = get<HTMLElement>("profile-image-reader-fields");
+  const imageFields = get<HTMLFieldSetElement>("profile-image-reader-fields");
   const imageSettings = (): ImageSettings => {
     const selected = imageReader.selectedOptions[0];
     return {
@@ -96,7 +97,7 @@ export function mountProfiles(
     };
   };
   imageMode.addEventListener("change", () => {
-    imageFields.hidden = imageMode.value !== "separate";
+    imageFields.disabled = imageFields.hidden = imageMode.value !== "separate";
   });
   const endpoint = get<HTMLInputElement>("profile-endpoint");
   const key = get<HTMLInputElement>("profile-key");
@@ -398,9 +399,13 @@ export function mountProfiles(
     model.value = agent.model;
     endpoint.value = agent.baseUrl;
     imageMode.value = agent.imageInput?.mode ?? "off";
-    imageFields.hidden = imageMode.value !== "separate";
+    imageFields.disabled = imageFields.hidden = imageMode.value !== "separate";
     imagePurpose.value = agent.imageInput?.purpose ?? "describe";
-    imageReader.replaceChildren();
+    const placeholder = root.createElement("option");
+    placeholder.value = "";
+    placeholder.disabled = true;
+    imageReader.replaceChildren(placeholder);
+    loadedReaderSelection = "";
     for (const route of agent.imageModels ?? []) {
       if (!route.supported) continue;
       const option = root.createElement("option");
@@ -408,11 +413,18 @@ export function mountProfiles(
       option.textContent = `${route.connectionId} · ${route.model}`;
       option.dataset.connection = route.connectionId;
       option.dataset.model = route.model;
-      option.selected =
+      if (
         route.connectionId === agent.imageInput?.connectionId &&
-        route.model === agent.imageInput?.model;
+        route.model === agent.imageInput?.model
+      )
+        loadedReaderSelection = option.value;
       imageReader.append(option);
     }
+    placeholder.textContent =
+      imageMode.value === "separate" && !loadedReaderSelection
+        ? "Configured reader unavailable — choose an image reader"
+        : "Choose an image reader";
+    imageReader.value = loadedReaderSelection;
     populateReader();
     key.value = "";
     key.placeholder = agent.keyConfigured ? "Set — leave blank to keep" : "Not set — enter API key";
@@ -661,8 +673,7 @@ export function mountProfiles(
         readerEdited() ||
         imageMode.value !== (agent.imageInput?.mode ?? "off") ||
         (imageMode.value === "separate" &&
-          (imageSettings().connectionId !== agent.imageInput?.connectionId ||
-            imageSettings().model !== agent.imageInput?.model ||
+          (imageReader.value !== loadedReaderSelection ||
             imagePurpose.value !== agent.imageInput?.purpose)) ||
         makeDefault.checked !== (settings?.defaultAgent === agent.id))
     );

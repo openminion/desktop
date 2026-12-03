@@ -713,6 +713,32 @@ describe("additional profile creation", () => {
 });
 
 describe("image reader setup", () => {
+  it.each(["unsupported", "missing"])(
+    "does not replace an unavailable reader (%s)",
+    async (availability) => {
+      const page = profilePage("first", async (settings) => {
+        settings.agents[0].imageInput = {
+          mode: "separate",
+          connectionId: "reader",
+          model: "vision",
+          purpose: "text",
+        };
+        settings.agents[0].imageModels = [
+          { connectionId: "reader", model: "vision", supported: false },
+          { connectionId: "other-reader", model: "vision", supported: true },
+        ].slice(availability === "missing" ? 1 : 0);
+        return { ok: true, value: settings };
+      });
+      await page.get("show-settings").dispatch("click");
+      await vi.waitFor(() => expect(page.get("profile-agent").value).toBe("first"));
+      expect(page.get("profile-image-reader").value).toBe("");
+      expect(page.get("profile-reader-edit").hidden).toBe(true);
+      page.get("close-settings").dispatch("click");
+      expect(page.confirm).not.toHaveBeenCalled();
+      expect(page.get("profile-dialog").open).toBe(false);
+    },
+  );
+
   it("adds a reader to the selected agent without claiming a provider test", async () => {
     const page = profilePage();
     await page.get("show-settings").dispatch("click");
