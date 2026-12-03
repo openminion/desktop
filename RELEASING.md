@@ -148,14 +148,18 @@ Desktop development release:
    package jobs to pass,
 3. transfer every staged DMG, DEB, or ZIP to
    `desktop-dev-v<desktop-version>-build.<number>` in `openminion/runtime`,
-4. add `desktop-release.json` and `SHA256SUMS` with the exact Desktop source
-   commit, package filenames, sizes, and SHA-256 digests,
-5. publish a normal GitHub Release (`prerelease=false`) whose `-dev-` tag,
+4. add `desktop-release.json` with the exact Desktop source commit, package
+   filenames, sizes, and SHA-256 digests; include the manifest itself and every
+   installer in `SHA256SUMS`,
+5. before creating the immutable public Release, verify `SHA256SUMS` against all
+   staged files and run the Desktop release-metadata validator against the
+   intended tag and source commit; do not publish if either check fails,
+6. publish a normal GitHub Release (`prerelease=false`) whose `-dev-` tag,
    manifest, and notes clearly say unsigned and not notarized, stable, or
    automatic-update eligible; use `latest=false` so Desktop does not replace
    the shared repository's latest CLI/runtime marker,
-6. anonymously download every public asset and verify every digest, and
-7. dispatch **Desktop source release** with the published runtime tag and verify
+7. anonymously download every public asset and verify every digest, and
+8. dispatch **Desktop source release** with the published runtime tag and verify
    its annotated source tag, prerelease status, metadata assets, and source SHA,
 8. record both public release URLs, then
 9. delete the private transfer draft only after public readback passes.
