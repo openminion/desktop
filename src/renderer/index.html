@@ -95,16 +95,16 @@
               </div>
               <label for="profile-image-mode">Images and screenshots</label>
               <select id="profile-image-mode"><option value="off">Disabled</option><option value="native">Send image directly</option><option value="separate">Read image first</option></select>
-              <div id="profile-image-reader-fields" hidden>
-                <label for="profile-image-reader">Image reader</label><select id="profile-image-reader"></select>
-                <div id="profile-reader-edit" hidden>
+              <fieldset id="profile-image-reader-fields" hidden disabled>
+                <label for="profile-image-reader">Image reader</label><select id="profile-image-reader" required></select>
+                <fieldset id="profile-reader-edit" hidden disabled>
                   <label for="profile-reader-endpoint">Reader URL</label><input id="profile-reader-endpoint" type="url" maxlength="2048" spellcheck="false" />
                   <label for="profile-reader-key">Reader API key</label><input id="profile-reader-key" type="password" autocomplete="new-password" maxlength="16384" spellcheck="false" />
                   <label class="settings-checkbox"><input id="profile-reader-key-remove" type="checkbox" />Remove saved reader key</label>
-                </div>
+                </fieldset>
                 <label for="profile-image-purpose">Read for</label><select id="profile-image-purpose"><option value="describe">Text and visual context</option><option value="text">Text extraction</option></select>
                 <p class="settings-note">Only the reader receives images. Your chat model receives its text findings. The same model can serve both roles.</p>
-              </div>
+              </fieldset>
               <button id="profile-reader-add" type="button" class="quiet-button">Add image reader</button>
               <p id="profile-image-note" class="settings-note">Choose a model with declared image support. Reader setup saves configuration; test it by sending a sample image.</p>
               <label for="profile-key">Model API key</label>
