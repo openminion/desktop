@@ -213,12 +213,13 @@ function profilePage(
     readIdentity,
     verifyIdentity,
     saveIdentity,
+    identityProfile,
   };
 }
 
 describe("identity settings", () => {
   it("humanizes known identity facts and preserves unknown future values", () => {
-    expect(identitySourceLabel("yaml")).toBe("Direct YAML");
+    expect(identitySourceLabel("yaml")).toBe("YAML");
     expect(identityStatusLabel("not_applicable")).toBe("Not applicable");
     expect(identitySourceLabel("future_source")).toBe("Unknown");
     expect(identityStatusLabel("future_status")).toBe("Unknown");
@@ -229,7 +230,7 @@ describe("identity settings", () => {
     page.get("settings-identity-button").dispatch("click");
     await vi.waitFor(() => expect(page.get("identity-agent").value).toBe("first"));
 
-    expect(page.get("identity-source").textContent).toBe("Direct YAML");
+    expect(page.get("identity-source").textContent).toBe("YAML");
     expect(page.get("identity-source-status").textContent).toBe("Changed");
     expect(page.get("identity-sidecars").textContent).toBe("In sync");
     expect(page.get("identity-validation").textContent).toBe("Needs attention");
@@ -357,6 +358,53 @@ describe("identity settings", () => {
     },
   );
 
+  it("keeps a stale draft locally validatable until the source is explicitly refreshed", async () => {
+    const page = profilePage();
+    page.get("settings-identity-button").dispatch("click");
+    await vi.waitFor(() => expect(page.get("identity-agent").value).toBe("first"));
+    const yaml = page.get("identity-yaml");
+    yaml.value += "tone: Precise\n";
+    yaml.dispatch("input");
+    const draft = yaml.value;
+    page.readIdentity.mockResolvedValue({
+      ok: true,
+      value: {
+        profiles: [
+          {
+            ...page.identityProfile,
+            authoredYaml: "agent_id: first\nmission: Updated elsewhere\n",
+            profileVersion: "profile-v3",
+            sourceSha256: "source-v3",
+          },
+        ],
+      },
+    });
+
+    page.get("settings-profiles-button").dispatch("click");
+    page.get("settings-identity-button").dispatch("click");
+    await vi.waitFor(() => expect(page.readIdentity).toHaveBeenCalledTimes(2));
+
+    expect(yaml.value).toBe(draft);
+    expect(page.get("identity-status").textContent).toContain("Your draft is still here");
+    expect(page.get("identity-save").disabled).toBe(true);
+    expect(page.get("identity-verify").disabled).toBe(false);
+    yaml.value += "formatting: concise\n";
+    yaml.dispatch("input");
+    const updatedDraft = yaml.value;
+    expect(page.get("identity-save").disabled).toBe(true);
+
+    await page.get("identity-verify").dispatch("click");
+    expect(page.verifyIdentity).toHaveBeenLastCalledWith({ yaml: updatedDraft });
+    expect(page.get("identity-status").textContent).toContain("Draft is valid and renderable.");
+    expect(page.get("identity-status").textContent).toContain("refresh source before saving");
+    expect(page.get("identity-save").disabled).toBe(true);
+
+    await page.get("identity-reload").dispatch("click");
+    await vi.waitFor(() => expect(page.readIdentity).toHaveBeenCalledTimes(3));
+    expect(yaml.value).toContain("Updated elsewhere");
+    expect(yaml.value).not.toContain("tone: Precise");
+  });
+
   it("invalidates verified output on edit and saves only changed non-blank YAML", async () => {
     const page = profilePage();
     page.get("settings-identity-button").dispatch("click");
@@ -365,7 +413,7 @@ describe("identity settings", () => {
 
     yaml.value = `${yaml.value}tone: Precise\n`;
     yaml.dispatch("input");
-    expect(page.get("identity-status").textContent).toBe("Unverified changes.");
+    expect(page.get("identity-status").textContent).toBe("Unvalidated changes.");
     expect(page.get("identity-preview").value).toContain("Preview is stale");
     expect(page.get("identity-save").disabled).toBe(false);
 
@@ -376,7 +424,7 @@ describe("identity settings", () => {
 
     yaml.value += "formatting: concise\n";
     yaml.dispatch("input");
-    expect(page.get("identity-status").textContent).toBe("Unverified changes.");
+    expect(page.get("identity-status").textContent).toBe("Unvalidated changes.");
     expect(page.get("identity-preview").value).toContain("Preview is stale");
 
     yaml.value = "   ";
@@ -408,9 +456,9 @@ describe("identity settings", () => {
     });
     await page.get("identity-verify").dispatch("click");
 
-    expect(page.get("identity-validation").textContent).toBe("Draft could not be verified");
+    expect(page.get("identity-validation").textContent).toBe("Draft could not be validated");
     expect(page.get("identity-issues").hidden).toBe(true);
-    expect(page.get("identity-preview").value).toBe("Draft could not be verified.");
+    expect(page.get("identity-preview").value).toBe("Draft could not be validated.");
   });
 
   it("clears a prior successful preview when re-verification throws", async () => {
@@ -425,9 +473,9 @@ describe("identity settings", () => {
     page.verifyIdentity.mockRejectedValueOnce(new Error("offline"));
     await page.get("identity-verify").dispatch("click");
 
-    expect(page.get("identity-validation").textContent).toBe("Draft could not be verified");
+    expect(page.get("identity-validation").textContent).toBe("Draft could not be validated");
     expect(page.get("identity-issues").hidden).toBe(true);
-    expect(page.get("identity-preview").value).toBe("Draft could not be verified.");
+    expect(page.get("identity-preview").value).toBe("Draft could not be validated.");
   });
 
   it("shows every issue returned for a verified draft", async () => {
@@ -499,7 +547,7 @@ describe("identity settings", () => {
 
     page.get("identity-agent").value = "first";
     page.get("identity-agent").dispatch("change");
-    expect(page.get("identity-validation").textContent).toBe("Unverified draft");
+    expect(page.get("identity-validation").textContent).toBe("Unvalidated draft");
     expect(page.get("identity-warnings").hidden).toBe(true);
   });
 

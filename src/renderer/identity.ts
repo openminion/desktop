@@ -1,5 +1,5 @@
 const SOURCE_LABELS: Record<string, string> = {
-  yaml: "Direct YAML",
+  yaml: "YAML",
   bundle: "Markdown bundle",
   default: "Built-in default",
   unknown: "Unknown",

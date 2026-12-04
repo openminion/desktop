@@ -95,12 +95,17 @@ async function check() {
     assert.equal(
       await evaluate("document.querySelector('#identity-yaml').nextElementSibling.id"),
       "identity-status",
-      "Verification and save feedback stays directly below the editor",
+      "Validation and save feedback stays directly below the editor",
     );
     assert.equal(await evaluate("document.querySelector('#identity-runtime').hidden"), true);
+    assert.equal(await evaluate("document.querySelector('#identity-source').textContent"), "YAML");
     assert.equal(
-      await evaluate("document.querySelector('#identity-source').textContent"),
-      "Direct YAML",
+      await evaluate("document.querySelector('#identity-verify').textContent"),
+      "Validate draft",
+    );
+    assert.equal(
+      await evaluate("document.querySelector('#identity-verification').textContent"),
+      "Verified",
     );
     assert.equal(
       await evaluate("document.querySelector('#identity-source-status').textContent"),
@@ -189,7 +194,7 @@ async function check() {
       return document.querySelector('#identity-agent').disabled;
     })()`),
       true,
-      "The selected agent stays fixed while verification is pending",
+      "The selected agent stays fixed while validation is pending",
     );
     await waitFor("document.querySelector('#identity-status').textContent.includes('valid')");
     assert.equal(await evaluate("document.querySelector('#identity-agent').disabled"), false);
@@ -205,7 +210,7 @@ async function check() {
   })()`);
     assert.equal(
       await evaluate("document.querySelector('#identity-status').textContent"),
-      "Unverified changes.",
+      "Unvalidated changes.",
     );
     assert.match(
       await evaluate("document.querySelector('#identity-preview').value"),
@@ -248,20 +253,21 @@ async function check() {
     assert.equal(await evaluate("document.querySelector('#identity-agent').disabled"), false);
     await click("settings-profiles-button");
     await click("settings-identity-button");
-    await waitFor("document.querySelector('#identity-yaml').value.includes('external edit')");
+    await waitFor(
+      "document.querySelector('#identity-status').textContent.includes('draft is still here')",
+    );
     assert.doesNotMatch(
       await evaluate("document.querySelector('#identity-yaml').value"),
-      /stale local edit/,
+      /external edit/,
     );
     assert.match(
       await evaluate("document.querySelector('#identity-status').textContent"),
-      /changed on disk/,
+      /draft is still here/,
     );
-    await evaluate(`(() => {
-    const editor = document.querySelector('#identity-yaml');
-    editor.value += 'note: discard on explicit reload\\n';
-    editor.dispatchEvent(new Event('input', {bubbles:true}));
-  })()`);
+    assert.equal(await evaluate("document.querySelector('#identity-save').disabled"), true);
+    await click("identity-verify");
+    await waitFor("document.querySelector('#identity-status').textContent.includes('valid')");
+    assert.equal(await evaluate("document.querySelector('#identity-save').disabled"), true);
     assert.equal(
       await evaluate(`(() => {
       document.querySelector('#identity-reload').click();
@@ -272,9 +278,10 @@ async function check() {
     );
     await waitFor("document.querySelector('#identity-status').textContent !== 'Loading identity…'");
     assert.equal(await evaluate("document.querySelector('#identity-agent').disabled"), false);
+    assert.match(await evaluate("document.querySelector('#identity-yaml').value"), /external edit/);
     assert.doesNotMatch(
       await evaluate("document.querySelector('#identity-yaml').value"),
-      /discard on explicit reload/,
+      /stale local edit/,
     );
     writeFileSync(statePath, JSON.stringify({ empty: true }));
     await click("identity-reload");
@@ -284,7 +291,7 @@ async function check() {
     assert.equal(await evaluate("document.querySelector('#identity-editor').hidden"), true);
     assert.equal(await evaluate("document.querySelector('#identity-runtime').hidden"), true);
     console.log(
-      "Identity Electron check passed: unavailable/empty recovery, native view, draft, verify, save, stale conflict, and reload.",
+      "Identity Electron check passed: unavailable/empty recovery, native view, draft validation, save, stale conflict, and reload.",
     );
   } catch (error) {
     console.error(error);

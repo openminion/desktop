@@ -2769,9 +2769,7 @@ describe("renderer status view", () => {
       expect(page.element("command-result").children[0]?.textContent).toContain(
         "Generated file drift: AGENT.md",
       );
-      expect(page.element("command-result").children[0]?.textContent).toContain(
-        "Source: Direct YAML",
-      );
+      expect(page.element("command-result").children[0]?.textContent).toContain("Source: YAML");
       expect(page.element("command-result").children[0]?.textContent).toContain("Purpose: act");
       expect(page.element("command-result").children[0]?.textContent).toContain(
         "Render budget: 42/180 tokens",
