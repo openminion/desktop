@@ -60,6 +60,14 @@ export function registerIpcHandlers(
   observation = new ObservationService(capture, media),
   store?: DesktopStore,
 ): void {
+  ipcMain.handle(IPC_CHANNELS.appInfo, (event) => {
+    if (!isAppInvocation(event)) return forbiddenResult();
+    return {
+      appName: "OpenMinion",
+      desktopVersion: app.getVersion(),
+      shellVersion: process.versions.electron,
+    };
+  });
   ipcMain.handle(IPC_CHANNELS.runtimeStatus, (event) =>
     !isAppInvocation(event) ? forbiddenResult() : supervisor.runtimeStatus(),
   );

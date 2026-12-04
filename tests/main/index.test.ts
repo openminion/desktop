@@ -95,6 +95,7 @@ vi.mock("electron", () => {
   return {
     shell: { openExternal: mocks.openExternal },
     app: {
+      getVersion: vi.fn().mockReturnValue("0.0.14"),
       whenReady: vi.fn(() => new Promise(() => {})),
       on: vi.fn(),
       quit: vi.fn(),
@@ -303,6 +304,7 @@ describe("desktop main boundary", () => {
     );
     expect(observation.connectTurnOwner).toHaveBeenCalledOnce();
     expect([...mocks.ipcHandlers.keys()]).toEqual([
+      IPC_CHANNELS.appInfo,
       IPC_CHANNELS.runtimeStatus,
       IPC_CHANNELS.runtimeCheck,
       IPC_CHANNELS.runtimeStage,
@@ -380,6 +382,12 @@ describe("desktop main boundary", () => {
       mainFrame,
     };
     const event = { senderFrame: mainFrame, sender };
+    expect(await mocks.ipcHandlers.get(IPC_CHANNELS.appInfo)!(event)).toEqual({
+      appName: "OpenMinion",
+      desktopVersion: "0.0.14",
+      shellVersion: process.versions.electron,
+    });
+
     await mocks.ipcHandlers.get(IPC_CHANNELS.daemonInspect)!(event, "logs");
     expect(supervisor.inspect).toHaveBeenCalledExactlyOnceWith("logs");
     await mocks.ipcHandlers.get(IPC_CHANNELS.tasksControl)!(event, {
@@ -404,6 +412,7 @@ describe("desktop main boundary", () => {
     expect(client.reconnect).toHaveBeenCalledExactlyOnceWith(turnIdentity);
     expect(client.submit).not.toHaveBeenCalled();
     for (const channel of [
+      IPC_CHANNELS.appInfo,
       IPC_CHANNELS.turnsReconnect,
       IPC_CHANNELS.turnsQueueList,
       IPC_CHANNELS.turnsQueueEnqueue,
@@ -1732,6 +1741,9 @@ class CaptureFixtureDocument {
     "daemon-version",
     "protocol-version",
     "shell-version",
+    "desktop-version",
+    "view-desktop-releases",
+    "desktop-release-status",
     "connection-label",
     "session-list",
     "approval-notice",
