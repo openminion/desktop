@@ -21,6 +21,15 @@ describe("preload surface", () => {
     removeListener.mockReset();
   });
 
+  it("gets the installed app version from the main process", async () => {
+    const info = { appName: "OpenMinion", desktopVersion: "0.0.14", shellVersion: "44.8.0" };
+    invoke.mockResolvedValue(info);
+    await import("../../src/preload/index.js");
+    const api = exposeInMainWorld.mock.calls[0][1];
+    expect(await api.app.info()).toEqual(info);
+    expect(invoke).toHaveBeenCalledExactlyOnceWith(IPC_CHANNELS.appInfo);
+  });
+
   it("bridges explicit reconnect and only admits typed connection events", async () => {
     await import("../../src/preload/index.js");
     const api = exposeInMainWorld.mock.calls[0][1];

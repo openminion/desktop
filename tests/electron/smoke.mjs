@@ -541,6 +541,19 @@ async function check() {
     await key("Right");
     await key("Space");
     assert.equal(await evaluate("document.querySelector('#settings-runtime').hidden"), false);
+    assert.equal((await evaluate("window.openminion.app.info()")).desktopVersion, app.getVersion());
+    assert.equal(
+      await evaluate("document.querySelector('#desktop-version').textContent"),
+      app.getVersion(),
+    );
+    assert.equal(
+      await evaluate("document.querySelector('#view-desktop-releases').textContent"),
+      "View Desktop releases",
+    );
+    assert.match(
+      await evaluate("document.querySelector('#check-runtime-update').textContent"),
+      /Check runtime updates/,
+    );
     await key("Left");
     await key("Return");
     assert.equal(await evaluate("document.querySelector('#settings-chat').hidden"), false);

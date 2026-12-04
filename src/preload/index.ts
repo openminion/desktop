@@ -56,12 +56,7 @@ const api: NativeApi = {
     copyText(text) {
       return ipcRenderer.invoke(IPC_CHANNELS.copyText, text);
     },
-    async info() {
-      return {
-        appName: "OpenMinion",
-        shellVersion: process.versions.electron,
-      };
-    },
+    info: () => ipcRenderer.invoke(IPC_CHANNELS.appInfo),
   },
   daemon: {
     inspect: (kind) => ipcRenderer.invoke(IPC_CHANNELS.daemonInspect, kind),

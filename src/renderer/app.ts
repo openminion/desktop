@@ -709,6 +709,7 @@ export async function mount(api: NativeApi, root: Document = document): Promise<
   const elements = rendererElements(root);
   const info = await api.app.info();
   elements.shellVersion.textContent = info.shellVersion;
+  elements.desktopVersion.textContent = info.desktopVersion;
   let sessions: SessionSummaryV1[] = [];
   let selected: SessionSummaryV1 | null = null;
   let renamingSession: SessionSummaryV1 | null = null;
@@ -3178,6 +3179,12 @@ export async function mount(api: NativeApi, root: Document = document): Promise<
     }
   };
 
+  elements.viewDesktopReleases.addEventListener("click", async () => {
+    elements.desktopReleaseStatus.textContent = "";
+    const result = await api.app.openLink("https://github.com/openminion/desktop/releases");
+    if (!result.ok) elements.desktopReleaseStatus.textContent = result.error.message;
+  });
+
   const renderRuntimeUpdate = (status: RuntimeUpdateStatus) => {
     const copy: Record<RuntimeUpdateStatus["phase"], string> = {
       unchecked: "Runtime updates have not been checked.",
@@ -4288,6 +4295,9 @@ function rendererElements(root: Document) {
     daemonVersion: required(root, "daemon-version"),
     protocolVersion: required(root, "protocol-version"),
     shellVersion: required(root, "shell-version"),
+    desktopVersion: required(root, "desktop-version"),
+    viewDesktopReleases: required(root, "view-desktop-releases"),
+    desktopReleaseStatus: required(root, "desktop-release-status"),
     connectionLabel: required(root, "connection-label"),
     screenContextSummary: required(root, "screen-context-summary"),
     screenContextName: required(root, "screen-context-name"),

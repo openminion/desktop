@@ -43,6 +43,7 @@ export type DaemonStatus = {
 
 export type AppInfo = {
   appName: "OpenMinion";
+  desktopVersion: string;
   shellVersion: string;
 };
 
@@ -830,6 +831,7 @@ export type NativeApi = {
 export const PROTOCOL_SCHEME = "openminion";
 export const PROTOCOL_HOST = "app";
 export const IPC_CHANNELS = {
+  appInfo: "desktop:app:info",
   runtimeStatus: "desktop:runtime:status",
   runtimeCheck: "desktop:runtime:check",
   runtimeStage: "desktop:runtime:stage",

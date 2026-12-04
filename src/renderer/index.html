@@ -193,6 +193,15 @@
           </dl>
         </section>
         <section id="settings-runtime" role="tabpanel" aria-labelledby="settings-runtime-button" hidden>
+          <h3>Desktop app</h3>
+          <dl class="runtime-facts">
+            <div><dt>Desktop version</dt><dd id="desktop-version"></dd></div>
+          </dl>
+          <p class="settings-note">Automatic app updates are not available in this build. View releases for available downloads.</p>
+          <div class="daemon-actions">
+            <button id="view-desktop-releases" class="quiet-button" type="button">View Desktop releases</button>
+          </div>
+          <p id="desktop-release-status" class="settings-note" role="status"></p>
           <h3 id="settings-runtime-heading">Runtime</h3>
           <div class="daemon-actions">
             <button id="show-daemon-status" class="quiet-button diagnostic-control" type="button">
@@ -208,7 +217,7 @@
           <div class="daemon-actions">
             <button id="check-runtime-update" class="quiet-button" type="button">
               <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5 8a7 7 0 0 1 12-3l3 3M4 16l3 3a7 7 0 0 0 12-3" /></svg>
-              Check updates
+              Check runtime updates
             </button>
             <button id="stage-runtime-update" class="quiet-button" type="button" hidden>Prepare update</button>
           </div>
