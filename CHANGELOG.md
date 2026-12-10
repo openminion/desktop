@@ -1,7 +1,7 @@
 # OpenMinion Desktop Changelog
 
 Status: active
-Last updated: 2026-12-02
+Last updated: 2026-12-09
 
 Notable user-facing changes to OpenMinion Desktop are recorded here.
 
@@ -11,6 +11,14 @@ These entries describe source development, not a newly published binary.
 Earlier notes retain the state at the time of each change; later entries can
 supersede their limitations. Use [Current Capabilities](README.md#current-capabilities)
 and [Desktop Commands](docs/commands.md) for today's supported boundary.
+
+## 0.0.15 - 2026-12-09
+
+This unsigned development release makes application-release status distinct
+from managed runtime updates, preserves identity drafts when validation changes,
+and keeps image-reader selection explicit. Electron is updated to a patched
+44.x version for the compromised-intermediate-certificate mitigation. It is
+not signed, notarized, stable, or eligible for automatic application updates.
 
 ## 0.0.14 - 2026-12-02
 
