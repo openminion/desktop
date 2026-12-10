@@ -394,7 +394,11 @@ const api: NativeApi = {
         retryAfterMs: null,
       },
     }),
-    info: async () => ({ appName: "OpenMinion", shellVersion: "UI preview · simulated" }),
+    info: async () => ({
+      appName: "OpenMinion",
+      desktopVersion: "UI preview · simulated",
+      shellVersion: "UI preview · simulated",
+    }),
   },
   daemon: {
     inspect: async () => ok({ text: "Preview diagnostics · simulated" }),

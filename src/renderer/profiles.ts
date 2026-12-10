@@ -5,15 +5,15 @@ import type {
   IdentityRenderView,
   IdentitySettings,
 } from "../shared/identity.js";
-import { identitySourceLabel, identityStatusLabel } from "./identity.js";
 import {
-  type ProfileSaveInput,
   type ImageSettings,
+  type ProfileSaveInput,
   type ProfileSettings,
   type ProviderCheckStatus,
   type SetupPreset,
   TOOL_CREDENTIALS,
 } from "../shared/profiles.js";
+import { identitySourceLabel, identityStatusLabel } from "./identity.js";
 
 export function setupResultMessage(providerCheck: ProviderCheckStatus, reachable: boolean): string {
   const confirmation =
@@ -46,7 +46,7 @@ export function mountProfiles(
   const readerEndpoint = get<HTMLInputElement>("profile-reader-endpoint");
   const readerKey = get<HTMLInputElement>("profile-reader-key");
   const readerRemoveKey = get<HTMLInputElement>("profile-reader-key-remove");
-  const readerEdit = get<HTMLElement>("profile-reader-edit");
+  const readerEdit = get<HTMLFieldSetElement>("profile-reader-edit");
   const selectedReader = () =>
     settings?.agents
       .find((agent) => agent.id === select.value)
@@ -56,13 +56,14 @@ export function mountProfiles(
           route.model === imageSettings().model,
       );
   let readerSelection = "";
+  let loadedReaderSelection = "";
   let readerBaseUrl = "";
   const readerEdited = () =>
     !readerEdit.hidden &&
     (readerEndpoint.value !== readerBaseUrl || readerKey.value !== "" || readerRemoveKey.checked);
   const populateReader = () => {
     const route = selectedReader();
-    readerEdit.hidden = route?.isDefault !== false;
+    readerEdit.disabled = readerEdit.hidden = route?.isDefault !== false;
     readerSelection = imageReader.value;
     readerBaseUrl = route?.baseUrl ?? "";
     readerEndpoint.value = readerBaseUrl;
@@ -85,7 +86,7 @@ export function mountProfiles(
     readerKey.value = "";
   });
   const imagePurpose = get<HTMLSelectElement>("profile-image-purpose");
-  const imageFields = get<HTMLElement>("profile-image-reader-fields");
+  const imageFields = get<HTMLFieldSetElement>("profile-image-reader-fields");
   const imageSettings = (): ImageSettings => {
     const selected = imageReader.selectedOptions[0];
     return {
@@ -96,7 +97,7 @@ export function mountProfiles(
     };
   };
   imageMode.addEventListener("change", () => {
-    imageFields.hidden = imageMode.value !== "separate";
+    imageFields.disabled = imageFields.hidden = imageMode.value !== "separate";
   });
   const endpoint = get<HTMLInputElement>("profile-endpoint");
   const key = get<HTMLInputElement>("profile-key");
@@ -230,6 +231,14 @@ export function mountProfiles(
     identitySettings?.profiles.find((item) => item.agentId === identityAgent.value);
   const identityDraftChanged = (profile: IdentityProfileView | undefined) =>
     Boolean(profile && identityYaml.value !== (profile.authoredYaml ?? ""));
+  const identityDraftIsStale = (profile: IdentityProfileView | undefined) => {
+    const draft = profile && identityDrafts.get(profile.agentId);
+    return Boolean(
+      draft &&
+        (draft.profileVersion !== profile.profileVersion ||
+          draft.sourceSha256 !== profile.sourceSha256),
+    );
+  };
   const setIdentityIssues = (issues: string[]) => {
     identityIssues.replaceChildren(
       ...issues.map((issue) => {
@@ -302,7 +311,11 @@ export function mountProfiles(
     identityReload.disabled = value;
     identityVerify.disabled = value || !identityYaml.value.trim();
     identitySave.disabled =
-      value || !profile?.editable || !identityYaml.value.trim() || !identityDraftChanged(profile);
+      value ||
+      !profile?.editable ||
+      !identityYaml.value.trim() ||
+      !identityDraftChanged(profile) ||
+      identityDraftIsStale(profile);
   };
 
   const populateIdentity = () => {
@@ -324,24 +337,19 @@ export function mountProfiles(
     }
     displayedIdentityAgent = profile.agentId;
     const draft = identityDrafts.get(profile.agentId);
-    const currentDraft =
-      draft?.profileVersion === profile.profileVersion &&
-      draft.sourceSha256 === profile.sourceSha256
-        ? draft
-        : undefined;
-    if (draft && !currentDraft) {
-      identityDrafts.delete(profile.agentId);
-      identityStatus.textContent = "Identity changed on disk. The stale local draft was discarded.";
-    } else {
-      identityStatus.textContent = currentDraft ? "Unverified changes." : "";
-    }
-    identityYaml.value = currentDraft?.yaml ?? profile.authoredYaml ?? "";
+    const staleDraft = identityDraftIsStale(profile);
+    identityStatus.textContent = staleDraft
+      ? "Identity changed on disk. Your draft is still here; discard it and refresh the source before saving."
+      : draft
+        ? "Unvalidated changes."
+        : "";
+    identityYaml.value = draft?.yaml ?? profile.authoredYaml ?? "";
     showIdentityHealth(profile);
-    if (currentDraft) {
-      identityValidation.textContent = "Unverified draft";
+    if (draft) {
+      identityValidation.textContent = "Unvalidated draft";
       setIdentityIssues([]);
       setIdentityWarnings([]);
-      showIdentityRender(null, "Preview is stale. Verify the current draft to refresh it.");
+      showIdentityRender(null, "Preview is stale. Validate the current draft to refresh it.");
     } else {
       showIdentityRender(profile.render, "Rendered identity is empty.");
     }
@@ -398,9 +406,13 @@ export function mountProfiles(
     model.value = agent.model;
     endpoint.value = agent.baseUrl;
     imageMode.value = agent.imageInput?.mode ?? "off";
-    imageFields.hidden = imageMode.value !== "separate";
+    imageFields.disabled = imageFields.hidden = imageMode.value !== "separate";
     imagePurpose.value = agent.imageInput?.purpose ?? "describe";
-    imageReader.replaceChildren();
+    const placeholder = root.createElement("option");
+    placeholder.value = "";
+    placeholder.disabled = true;
+    imageReader.replaceChildren(placeholder);
+    loadedReaderSelection = "";
     for (const route of agent.imageModels ?? []) {
       if (!route.supported) continue;
       const option = root.createElement("option");
@@ -408,11 +420,18 @@ export function mountProfiles(
       option.textContent = `${route.connectionId} · ${route.model}`;
       option.dataset.connection = route.connectionId;
       option.dataset.model = route.model;
-      option.selected =
+      if (
         route.connectionId === agent.imageInput?.connectionId &&
-        route.model === agent.imageInput?.model;
+        route.model === agent.imageInput?.model
+      )
+        loadedReaderSelection = option.value;
       imageReader.append(option);
     }
+    placeholder.textContent =
+      imageMode.value === "separate" && !loadedReaderSelection
+        ? "Configured reader unavailable — choose an image reader"
+        : "Choose an image reader";
+    imageReader.value = loadedReaderSelection;
     populateReader();
     key.value = "";
     key.placeholder = agent.keyConfigured ? "Set — leave blank to keep" : "Not set — enter API key";
@@ -661,8 +680,7 @@ export function mountProfiles(
         readerEdited() ||
         imageMode.value !== (agent.imageInput?.mode ?? "off") ||
         (imageMode.value === "separate" &&
-          (imageSettings().connectionId !== agent.imageInput?.connectionId ||
-            imageSettings().model !== agent.imageInput?.model ||
+          (imageReader.value !== loadedReaderSelection ||
             imagePurpose.value !== agent.imageInput?.purpose)) ||
         makeDefault.checked !== (settings?.defaultAgent === agent.id))
     );
@@ -681,18 +699,21 @@ export function mountProfiles(
   identityAgent.addEventListener("change", populateIdentity);
   identityYaml.addEventListener("input", () => {
     const profile = selectedIdentity();
-    if (profile && identityDraftChanged(profile)) {
+    const draft = identityDrafts.get(displayedIdentityAgent);
+    const staleDraft = identityDraftIsStale(profile);
+    if (profile && (identityDraftChanged(profile) || staleDraft)) {
       identityDrafts.set(displayedIdentityAgent, {
         yaml: identityYaml.value,
-        profileVersion: profile.profileVersion,
-        sourceSha256: profile.sourceSha256,
+        profileVersion: draft?.profileVersion ?? profile.profileVersion,
+        sourceSha256: draft?.sourceSha256 ?? profile.sourceSha256,
       });
-      if (identityStatus.textContent !== "Unverified changes.")
-        identityStatus.textContent = "Unverified changes.";
-      identityValidation.textContent = "Unverified draft";
+      identityStatus.textContent = staleDraft
+        ? "Identity changed on disk. Your draft is still here; discard it and refresh the source before saving."
+        : "Unvalidated changes.";
+      identityValidation.textContent = "Unvalidated draft";
       setIdentityIssues([]);
       setIdentityWarnings([]);
-      showIdentityRender(null, "Preview is stale. Verify the current draft to refresh it.");
+      showIdentityRender(null, "Preview is stale. Validate the current draft to refresh it.");
     } else if (profile) {
       identityDrafts.delete(displayedIdentityAgent);
       identityStatus.textContent = "";
@@ -709,16 +730,19 @@ export function mountProfiles(
   identityVerify.addEventListener("click", async () => {
     if (identityPending || !identityYaml.value.trim()) return;
     setIdentityPending(true);
-    identityStatus.textContent = "Verifying draft…";
+    identityStatus.textContent = "Validating draft…";
     try {
       const result = await api.identity.verify({ yaml: identityYaml.value });
       if (!result.ok) {
         identityStatus.textContent = result.error.message;
-        identityValidation.textContent = "Draft could not be verified";
+        identityValidation.textContent = "Draft could not be validated";
         setIdentityIssues([]);
         setIdentityWarnings([]);
-        showIdentityRender(null, "Draft could not be verified.");
+        showIdentityRender(null, "Draft could not be validated.");
       } else {
+        const staleGuidance = identityDraftIsStale(selectedIdentity())
+          ? " Source changed on disk; discard draft and refresh source before saving."
+          : "";
         identityValidation.textContent = result.value.validationOk
           ? result.value.warnings.length
             ? "Draft valid with warnings"
@@ -728,17 +752,17 @@ export function mountProfiles(
         setIdentityWarnings(result.value.warnings);
         identityStatus.textContent = result.value.validationOk
           ? result.value.warnings.length
-            ? `Draft is valid with warnings: ${result.value.warnings.join("; ")}`
-            : "Draft is valid and renderable."
-          : result.value.issues.join("; ");
+            ? `Draft is valid with warnings: ${result.value.warnings.join("; ")}${staleGuidance}`
+            : `Draft is valid and renderable.${staleGuidance}`
+          : `${result.value.issues.join("; ")}${staleGuidance}`;
         showIdentityRender(result.value.render, "Draft is not renderable.");
       }
     } catch {
-      identityStatus.textContent = "Could not verify the identity draft.";
-      identityValidation.textContent = "Draft could not be verified";
+      identityStatus.textContent = "Could not validate the identity draft.";
+      identityValidation.textContent = "Draft could not be validated";
       setIdentityIssues([]);
       setIdentityWarnings([]);
-      showIdentityRender(null, "Draft could not be verified.");
+      showIdentityRender(null, "Draft could not be validated.");
     } finally {
       setIdentityPending(false);
     }

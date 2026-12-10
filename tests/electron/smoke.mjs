@@ -541,6 +541,19 @@ async function check() {
     await key("Right");
     await key("Space");
     assert.equal(await evaluate("document.querySelector('#settings-runtime').hidden"), false);
+    assert.equal((await evaluate("window.openminion.app.info()")).desktopVersion, app.getVersion());
+    assert.equal(
+      await evaluate("document.querySelector('#desktop-version').textContent"),
+      app.getVersion(),
+    );
+    assert.equal(
+      await evaluate("document.querySelector('#view-desktop-releases').textContent"),
+      "View Desktop releases",
+    );
+    assert.match(
+      await evaluate("document.querySelector('#check-runtime-update').textContent"),
+      /Check runtime updates/,
+    );
     await key("Left");
     await key("Return");
     assert.equal(await evaluate("document.querySelector('#settings-chat').hidden"), false);
@@ -846,6 +859,110 @@ async function check() {
     await evaluate("void (window.confirm = window.originalConfirm)");
     console.log(
       "PASS: native Settings Close/Escape retain unsaved keys when controlled confirmation is declined; confirmed discard clears keys and restores focus; unchanged forms close without prompting.",
+    );
+
+    const readerAgent = {
+      id: "reader-settings",
+      name: "Reader settings",
+      provider: "openai",
+      model: "chat",
+      baseUrl: "http://localhost:1234/v1",
+      keyConfigured: false,
+      imageInput: { mode: "separate", connectionId: "reader", model: "vision", purpose: "text" },
+      imageModels: ["reader", "other-reader"].map((connectionId) => ({
+        connectionId,
+        model: "vision",
+        supported: true,
+        isDefault: false,
+        baseUrl: "http://localhost:1234/v1",
+        keyConfigured: false,
+      })),
+    };
+    ipcMain.removeHandler(IPC_CHANNELS.profilesRead);
+    ipcMain.handle(IPC_CHANNELS.profilesRead, () => ({
+      ok: true,
+      value: {
+        ...profile.value,
+        setupRequired: false,
+        defaultAgent: readerAgent.id,
+        agents: [readerAgent],
+      },
+    }));
+    const readerSaves = [];
+    ipcMain.removeHandler(IPC_CHANNELS.profilesSave);
+    ipcMain.handle(IPC_CHANNELS.profilesSave, (_event, input) => {
+      readerSaves.push(input);
+      return {
+        ok: false,
+        error: {
+          code: "fixture",
+          message: "Settings submit received",
+          retryable: false,
+          retryAfterMs: null,
+        },
+      };
+    });
+    await click("show-settings");
+    await waitFor("!document.querySelector('#profile-fields').disabled");
+    await evaluate("document.querySelector('#profile-reader-endpoint').value = 'invalid url'");
+    await click("profile-save");
+    assert.equal(readerSaves.length, 0);
+    for (const mode of ["native", "off"]) {
+      await evaluate(`(() => {
+        const mode = document.querySelector('#profile-image-mode');
+        mode.value = ${JSON.stringify(mode)};
+        mode.dispatchEvent(new Event('change'));
+      })()`);
+      await click("profile-save");
+      await waitFor(
+        "document.querySelector('#profile-status').textContent === 'Settings submit received' && !document.querySelector('#profile-save').disabled",
+      );
+      assert.equal(readerSaves.at(-1).imageInput.mode, mode);
+      assert.equal(readerSaves.at(-1).reader, undefined);
+    }
+    assert.equal(readerSaves.length, 2);
+    await evaluate(`(() => {
+      const mode = document.querySelector('#profile-image-mode');
+      mode.value = 'separate'; mode.dispatchEvent(new Event('change'));
+    })()`);
+    assert.equal(
+      await evaluate("document.querySelector('#profile-reader-endpoint').value"),
+      "invalid url",
+    );
+    await click("profile-save");
+    assert.equal(readerSaves.length, 2);
+    await evaluate(
+      "document.querySelector('#profile-reader-endpoint').value = 'http://localhost:1234/v1'",
+    );
+    await click("close-settings");
+    await waitFor("!document.querySelector('#profile-dialog').open");
+
+    readerAgent.imageModels[0].supported = false;
+    await click("show-settings");
+    await waitFor("!document.querySelector('#profile-fields').disabled");
+    assert.equal(await evaluate("document.querySelector('#profile-image-reader').value"), "");
+    await click("profile-save");
+    assert.equal(readerSaves.length, 2);
+    assert.equal(await evaluate("document.activeElement.id"), "profile-image-reader");
+    await evaluate(`(() => {
+      const reader = document.querySelector('#profile-image-reader');
+      reader.value = JSON.stringify(['other-reader', 'vision']);
+      reader.dispatchEvent(new Event('change'));
+    })()`);
+    await click("profile-save");
+    await waitFor("!document.querySelector('#profile-save').disabled");
+    assert.equal(readerSaves.length, 3);
+    assert.equal(readerSaves[2].imageInput.connectionId, "other-reader");
+    await evaluate("void (window.confirm = () => true)");
+    await click("close-settings");
+    await evaluate("void (window.confirm = window.originalConfirm)");
+    ipcMain.removeHandler(IPC_CHANNELS.profilesRead);
+    ipcMain.handle(IPC_CHANNELS.profilesRead, () => ({
+      ok: true,
+      value: { ...profile.value, setupRequired: false },
+    }));
+    console.log(
+      "PASS: native Save ignores inactive reader URL drafts, retains them on return, and requires an explicit replacement for an unavailable reader.",
     );
 
     let modelReportInput;

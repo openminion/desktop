@@ -569,6 +569,39 @@ describe("renderer computer observation", () => {
       vi.unstubAllGlobals();
     }
   });
+  it("shows the Desktop version and opens releases separately from runtime updates", async () => {
+    const page = new FixtureDocument();
+    const openLink = vi
+      .fn()
+      .mockResolvedValue({ ok: false, error: { message: "Could not open browser." } });
+    const check = vi.fn();
+    const api = {
+      app: { info: async () => ({ desktopVersion: "0.0.14", shellVersion: "44.8.0" }), openLink },
+      daemon: { status: async () => status({ state: "running", reachable: true }) },
+      turns: { subscribe: () => () => {} },
+    } as unknown as NativeApi;
+    vi.stubGlobal("window", { addEventListener: vi.fn() });
+    try {
+      await mount(api, page.asDocument());
+      api.runtime.check = check;
+      expect(page.element("desktop-version").textContent).toBe("0.0.14");
+      expect(page.element("shell-version").textContent).toBe("44.8.0");
+      page.element("view-desktop-releases").click();
+      await Promise.resolve();
+      expect(openLink).toHaveBeenCalledExactlyOnceWith(
+        "https://github.com/openminion/desktop/releases",
+      );
+      expect(page.element("desktop-release-status").textContent).toBe("Could not open browser.");
+      openLink.mockResolvedValue({ ok: true });
+      page.element("view-desktop-releases").click();
+      await Promise.resolve();
+      expect(page.element("desktop-release-status").textContent).toBe("");
+      expect(check).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it.each(["available", "check_failed"] as const)(
     "refreshes automatic update completion while details stay open (%s)",
     async (phase) => {
@@ -2769,9 +2802,7 @@ describe("renderer status view", () => {
       expect(page.element("command-result").children[0]?.textContent).toContain(
         "Generated file drift: AGENT.md",
       );
-      expect(page.element("command-result").children[0]?.textContent).toContain(
-        "Source: Direct YAML",
-      );
+      expect(page.element("command-result").children[0]?.textContent).toContain("Source: YAML");
       expect(page.element("command-result").children[0]?.textContent).toContain("Purpose: act");
       expect(page.element("command-result").children[0]?.textContent).toContain(
         "Render budget: 42/180 tokens",
@@ -7250,6 +7281,9 @@ class FixtureDocument {
     "chat-display",
     "chat-display-status",
     "settings-runtime-button",
+    "desktop-version",
+    "view-desktop-releases",
+    "desktop-release-status",
     "status-dot",
     "status-summary",
     "retry",

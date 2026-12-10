@@ -95,16 +95,16 @@
               </div>
               <label for="profile-image-mode">Images and screenshots</label>
               <select id="profile-image-mode"><option value="off">Disabled</option><option value="native">Send image directly</option><option value="separate">Read image first</option></select>
-              <div id="profile-image-reader-fields" hidden>
-                <label for="profile-image-reader">Image reader</label><select id="profile-image-reader"></select>
-                <div id="profile-reader-edit" hidden>
+              <fieldset id="profile-image-reader-fields" hidden disabled>
+                <label for="profile-image-reader">Image reader</label><select id="profile-image-reader" required></select>
+                <fieldset id="profile-reader-edit" hidden disabled>
                   <label for="profile-reader-endpoint">Reader URL</label><input id="profile-reader-endpoint" type="url" maxlength="2048" spellcheck="false" />
                   <label for="profile-reader-key">Reader API key</label><input id="profile-reader-key" type="password" autocomplete="new-password" maxlength="16384" spellcheck="false" />
                   <label class="settings-checkbox"><input id="profile-reader-key-remove" type="checkbox" />Remove saved reader key</label>
-                </div>
+                </fieldset>
                 <label for="profile-image-purpose">Read for</label><select id="profile-image-purpose"><option value="describe">Text and visual context</option><option value="text">Text extraction</option></select>
                 <p class="settings-note">Only the reader receives images. Your chat model receives its text findings. The same model can serve both roles.</p>
-              </div>
+              </fieldset>
               <button id="profile-reader-add" type="button" class="quiet-button">Add image reader</button>
               <p id="profile-image-note" class="settings-note">Choose a model with declared image support. Reader setup saves configuration; test it by sending a sample image.</p>
               <label for="profile-key">Model API key</label>
@@ -157,7 +157,7 @@
             <label for="identity-yaml">Identity profile (YAML)</label>
             <textarea id="identity-yaml" rows="16" maxlength="262144" spellcheck="false" aria-describedby="identity-status identity-issues identity-warnings"></textarea>
             <div class="settings-actions">
-              <button id="identity-verify" class="quiet-button" type="button">Verify draft</button>
+              <button id="identity-verify" class="quiet-button" type="button">Validate draft</button>
               <button id="identity-save" type="button">Save identity</button>
             </div>
             <h4>Rendered preview</h4>
@@ -193,6 +193,15 @@
           </dl>
         </section>
         <section id="settings-runtime" role="tabpanel" aria-labelledby="settings-runtime-button" hidden>
+          <h3>Desktop app</h3>
+          <dl class="runtime-facts">
+            <div><dt>Desktop version</dt><dd id="desktop-version"></dd></div>
+          </dl>
+          <p class="settings-note">Automatic app updates are not available in this build. View releases for available downloads.</p>
+          <div class="daemon-actions">
+            <button id="view-desktop-releases" class="quiet-button" type="button">View Desktop releases</button>
+          </div>
+          <p id="desktop-release-status" class="settings-note" role="status"></p>
           <h3 id="settings-runtime-heading">Runtime</h3>
           <div class="daemon-actions">
             <button id="show-daemon-status" class="quiet-button diagnostic-control" type="button">
@@ -208,7 +217,7 @@
           <div class="daemon-actions">
             <button id="check-runtime-update" class="quiet-button" type="button">
               <svg class="control-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5 8a7 7 0 0 1 12-3l3 3M4 16l3 3a7 7 0 0 0 12-3" /></svg>
-              Check updates
+              Check runtime updates
             </button>
             <button id="stage-runtime-update" class="quiet-button" type="button" hidden>Prepare update</button>
           </div>

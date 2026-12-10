@@ -540,3 +540,11 @@ that daemon is stopped, once the runtime is installed. It does not reconnect,
 restart, or replay a message. If no runtime or log exists yet, the view explains
 that it is unavailable. These are daemon logs, separate from Electron's own
 application logs.
+
+## Desktop App Updates
+
+Open **Settings → Runtime** to see the installed **Desktop version**, separately
+from the OpenMinion runtime and Electron versions. **View Desktop releases** opens
+the official release downloads in your browser. This build does not automatically
+download or install application updates. **Check runtime updates** checks only the
+managed OpenMinion runtime; it does not update the Desktop application.
