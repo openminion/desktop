@@ -6455,6 +6455,77 @@ describe("scheduled task parity", () => {
     }
   });
 
+  it.each([
+    ["/tasks run-now task-1", false, "run-now"],
+    ["/task RUN-NOW task-1", false, "run-now"],
+    ["/tasks scheduler-status", false, "scheduler-status"],
+    ["/tasks scheduler-status", true, "scheduler-status"],
+    ["/tasks run-now task-1", true, null],
+    ["/tasks run-now", false, null],
+    ["/tasks run-now task-1 extra", false, null],
+    ["/tasks scheduler-status extra", false, null],
+  ])("routes %s during active turn=%s", async (command, busy, action) => {
+    const api = approvalRendererApi(vi.fn());
+    api.sessions.events = async () => ({
+      ok: true,
+      value: { events: [], nextCursor: "0", hasMore: false },
+    });
+    api.tasks = {
+      control: vi.fn().mockResolvedValue({
+        ok: true,
+        value: {
+          tasks: [],
+          pendingActions: [],
+          scheduler: null,
+          actionResult:
+            action === "run-now"
+              ? { action: "run-now", taskId: "task-1", runId: "run-new", state: "queued" }
+              : null,
+        },
+      }),
+    };
+    vi.mocked(api.turns.submit).mockResolvedValue({
+      ok: true,
+      value: { sessionId: "session-1", traceId: "trace-1", requestId: "request-1" },
+    });
+    vi.stubGlobal("window", { addEventListener: vi.fn() });
+    try {
+      const page = new FixtureDocument();
+      await mount(api, page.asDocument());
+      if (busy) {
+        page.element("composer").value = "Keep working";
+        page.element("composer-form").dispatch("submit");
+        await vi.waitFor(() => expect(page.element("chat-status").textContent).toBe("Working…"));
+      }
+      page.element("composer").value = command;
+      page.element("composer").dispatch("keydown", { key: "Enter" });
+      if (action) {
+        await vi.waitFor(() =>
+          expect(api.tasks.control).toHaveBeenCalledWith({
+            sessionId: "session-1",
+            action,
+            ...(action === "run-now" ? { taskId: "task-1" } : {}),
+          }),
+        );
+        if (action === "run-now")
+          await vi.waitFor(() =>
+            expect(page.element("command-result").children[0]?.textContent).toContain(
+              "Run run-new queued for task task-1.",
+            ),
+          );
+      } else {
+        expect(api.tasks.control).not.toHaveBeenCalled();
+        expect(page.element("command-title").textContent).toBe(
+          busy ? "Turn in progress" : "Task command",
+        );
+      }
+      expect(api.turns.submit).toHaveBeenCalledTimes(busy ? 1 : 0);
+      expect(api.turns.cancel).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("manages durable tasks while execution readiness is degraded", async () => {
     const control = vi.fn<NativeApi["tasks"]["control"]>(async (input) => ({
       ok: true,
