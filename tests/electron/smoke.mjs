@@ -1171,9 +1171,52 @@ async function check() {
     );
     await click("composer");
     await evaluate("document.querySelector('#composer').select()");
+    const taskCommands = [];
+    ipcMain.removeHandler(IPC_CHANNELS.tasksControl);
+    ipcMain.handle(IPC_CHANNELS.tasksControl, (_event, input) => {
+      taskCommands.push(input);
+      return {
+        ok: true,
+        value: {
+          tasks: [],
+          pendingActions: [],
+          scheduler: null,
+          actionResult:
+            input.action === "run-now"
+              ? { action: "run-now", taskId: "task-1", runId: "run-new", state: "queued" }
+              : null,
+        },
+      };
+    });
+    await window.webContents.insertText("/task run-now task-1");
+    await key("Return");
+    await waitFor(
+      "document.querySelector('#command-result').textContent.includes('Run run-new queued for task task-1.')",
+    );
+    assert.deepEqual(taskCommands, [
+      { sessionId: toolSession.sessionId, action: "run-now", taskId: "task-1" },
+    ]);
+    await key("Escape");
     await window.webContents.insertText("Run fixture tool");
     await key("Return");
     await waitFor("document.querySelector('#chat-status').textContent === 'Working…'");
+    await window.webContents.insertText("/tasks run-now task-1");
+    await key("Return");
+    await waitFor("document.querySelector('#command-title').textContent === 'Turn in progress'");
+    assert.equal(taskCommands.length, 1);
+    await key("Escape");
+    await window.webContents.insertText("/tasks scheduler-status");
+    await key("Return");
+    await waitFor("document.querySelector('#command-title').textContent === 'Tasks'");
+    assert.deepEqual(taskCommands[1], {
+      sessionId: toolSession.sessionId,
+      action: "scheduler-status",
+    });
+    assert.equal(await evaluate("document.querySelector('#chat-status').textContent"), "Working…");
+    await key("Escape");
+    console.log(
+      "PASS: task slash commands use scoped IPC; active turns block run-now and permit scheduler status.",
+    );
     const toolContent =
       "  <script>literal output</script>\n" +
       Array.from({ length: 80 }, (_, index) => `Line ${index + 1}`).join("\n") +

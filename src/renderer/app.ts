@@ -87,7 +87,8 @@ export const DESKTOP_COMMANDS = [
   {
     name: "/tasks",
     description: "Inspect and control tasks",
-    usage: "/tasks [task-id] · /tasks pause|resume|cancel <task-id>",
+    usage:
+      "/tasks [task-id] · /tasks pause|resume|cancel|run-now <task-id> · /tasks scheduler-status",
   },
   {
     name: "/delegate",
@@ -2181,11 +2182,13 @@ export async function mount(api: NativeApi, root: Document = document): Promise<
       }
       case "/tasks": {
         if (!args.length) await runTasks({ action: "list" });
+        else if (args.length === 1 && args[0].toLowerCase() === "scheduler-status")
+          await runTasks({ action: "scheduler-status" });
         else if (
-          ["pause", "resume", "cancel"].includes(args[0].toLowerCase()) &&
+          ["pause", "resume", "cancel", "run-now"].includes(args[0].toLowerCase()) &&
           args.length === 2
         ) {
-          const action = args[0].toLowerCase() as "pause" | "resume" | "cancel";
+          const action = args[0].toLowerCase() as "pause" | "resume" | "cancel" | "run-now";
           const taskId = args[1];
           if (action === "cancel") {
             showCommandResult("Cancel task", `Cancel task ${taskId}?`);
@@ -2200,13 +2203,13 @@ export async function mount(api: NativeApi, root: Document = document): Promise<
           } else await runTasks({ action, taskId });
         } else if (
           args.length === 1 &&
-          !["pause", "resume", "cancel"].includes(args[0].toLowerCase())
+          !["pause", "resume", "cancel", "run-now"].includes(args[0].toLowerCase())
         )
           await runTasks({ action: "show", taskId: args[0] });
         else
           showCommandResult(
             "Task command",
-            "Use /tasks, /tasks <task-id>, or /tasks pause|resume|cancel <task-id>. Use capability-gated task cards for run-now, update, history deletion, and scheduler controls.",
+            "Use /tasks, /tasks <task-id>, /tasks pause|resume|cancel|run-now <task-id>, or /tasks scheduler-status. Use task cards for update, history deletion, and scheduler controls.",
           );
         break;
       }

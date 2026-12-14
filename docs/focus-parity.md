@@ -53,7 +53,7 @@ artifacts still require integration.
 | Surface                  | Current Desktop gap                                                                                                               | Required outcome                                                                                                    |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | Catalog and help         | A small static renderer list with argument hints, alias matching and local command help                                                                                                      | Discover canonical names, aliases, usage, availability, and descriptions through fixed public OpenMinion operations |
-| Arguments and busy state | `/tasks` supports inspection and pause/resume/cancel arguments; tool status/list and selected read filters are connected; other commands mostly reject arguments | Use the same parser and command admission as Focus, including bare queries during a turn                            |
+| Arguments and busy state | `/tasks` supports inspection, pause/resume/cancel/run-now arguments, and scheduler-status; tool status/list and selected read filters are connected; other commands mostly reject arguments | Use the same parser and command admission as Focus, including bare queries during a turn                            |
 | `/new`, `/sessions`      | Saved-task creation and selection exist; Focus directory scope is not established                                                 | Preserve working directory, selected agent, session scope, and canonical creation/binding defaults                  |
 | `/resume`                | Not connected; the incorrect `/sessions` alias was removed                                                                        | Present prior sessions with messages in the current directory, then bind and load history                           |
 | `/model`                 | Reports session metadata only                                                                                                     | Present configured choices and perform canonical model selection; return effective settings                         |
@@ -150,6 +150,11 @@ and these CLI commands share OpenMinion's task surface; Desktop does not copy
 lifecycle transitions, task ownership, scheduler logic, or task persistence. The
 CLI retains its default inventory limit of 50. GUI buttons come from returned
 `valid_actions`; core validates them again on execution.
+
+`/tasks run-now <task-id>` and `/tasks scheduler-status` use those same controls;
+`/task` is an alias. Run-now is blocked during an active turn, while scheduler
+status stays available. Unsupported runtime operations report the CLI error;
+Desktop does not emulate them.
 
 The renderer receives task presentation fields and scoped pending-approval facts.
 When paired with a compatible source runtime, tool approval cards resolve the
