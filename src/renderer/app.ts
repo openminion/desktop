@@ -2269,11 +2269,18 @@ export async function mount(api: NativeApi, root: Document = document): Promise<
         break;
       }
       case "/identity": {
-        const action = args[0]?.toLowerCase() ?? "show";
-        if (args.length > 1 || !["show", "verify", "reload"].includes(action)) {
+        const action = args[0]?.toLowerCase() ?? "";
+        if (args.length > 1 || !["", "verify", "reload"].includes(action)) {
           showCommandResult(
             "Identity command",
             "Use /identity, /identity verify, or /identity reload.",
+          );
+          break;
+        }
+        if (action === "reload" && chat.active) {
+          showCommandResult(
+            "Turn in progress",
+            "Finish or stop this turn before reloading identity.",
           );
           break;
         }
