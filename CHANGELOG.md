@@ -1,7 +1,7 @@
 # OpenMinion Desktop Changelog
 
 Status: active
-Last updated: 2026-12-09
+Last updated: 2026-12-14
 
 Notable user-facing changes to OpenMinion Desktop are recorded here.
 
@@ -11,6 +11,12 @@ These entries describe source development, not a newly published binary.
 Earlier notes retain the state at the time of each change; later entries can
 supersede their limitations. Use [Current Capabilities](README.md#current-capabilities)
 and [Desktop Commands](docs/commands.md) for today's supported boundary.
+
+## 0.0.16 - 2026-12-14
+
+This unsigned development release brings task run-now and scheduler status into
+the `/tasks` command and aligns `/identity` admission with Focus. It is not
+signed, notarized, stable, or eligible for automatic application updates.
 
 ## 0.0.15 - 2026-12-09
 
