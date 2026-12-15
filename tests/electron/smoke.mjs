@@ -741,7 +741,7 @@ async function check() {
       status: "active",
       createdAt: "2026-10-06T00:00:00Z",
       updatedAt: "2026-10-06T00:00:00Z",
-      activeAgentId: null,
+      activeAgentId: "openminion",
       model: { provider: null, modelId: null },
       projectId: null,
       eventCursor: "0",
@@ -1171,9 +1171,84 @@ async function check() {
     );
     await click("composer");
     await evaluate("document.querySelector('#composer').select()");
+    const taskCommands = [];
+    ipcMain.removeHandler(IPC_CHANNELS.tasksControl);
+    ipcMain.handle(IPC_CHANNELS.tasksControl, (_event, input) => {
+      taskCommands.push(input);
+      return {
+        ok: true,
+        value: {
+          tasks: [],
+          pendingActions: [],
+          scheduler: null,
+          actionResult:
+            input.action === "run-now"
+              ? { action: "run-now", taskId: "task-1", runId: "run-new", state: "queued" }
+              : null,
+        },
+      };
+    });
+    await window.webContents.insertText("/task run-now task-1");
+    await key("Return");
+    await waitFor(
+      "document.querySelector('#command-result').textContent.includes('Run run-new queued for task task-1.')",
+    );
+    assert.deepEqual(taskCommands, [
+      { sessionId: toolSession.sessionId, action: "run-now", taskId: "task-1" },
+    ]);
+    await key("Escape");
     await window.webContents.insertText("Run fixture tool");
     await key("Return");
     await waitFor("document.querySelector('#chat-status').textContent === 'Working…'");
+    await window.webContents.insertText("/tasks run-now task-1");
+    await key("Return");
+    await waitFor("document.querySelector('#command-title').textContent === 'Turn in progress'");
+    assert.equal(taskCommands.length, 1);
+    await key("Escape");
+    await window.webContents.insertText("/tasks scheduler-status");
+    await key("Return");
+    await waitFor("document.querySelector('#command-title').textContent === 'Tasks'");
+    assert.deepEqual(taskCommands[1], {
+      sessionId: toolSession.sessionId,
+      action: "scheduler-status",
+    });
+    assert.equal(await evaluate("document.querySelector('#chat-status').textContent"), "Working…");
+    await key("Escape");
+    console.log(
+      "PASS: task slash commands use scoped IPC; active turns block run-now and permit scheduler status.",
+    );
+    let identityReads = 0;
+    let identityReloads = 0;
+    ipcMain.removeHandler(IPC_CHANNELS.identityRead);
+    ipcMain.handle(IPC_CHANNELS.identityRead, () => {
+      identityReads++;
+      return { ok: true, value: { profiles: [] } };
+    });
+    ipcMain.removeHandler(IPC_CHANNELS.identityReload);
+    ipcMain.handle(IPC_CHANNELS.identityReload, () => {
+      identityReloads++;
+      return { ok: true, value: { profiles: [] } };
+    });
+    for (const command of ["/identity", "/identity verify", "/identity reload", "/identity show"]) {
+      await window.webContents.insertText(command);
+      await key("Return");
+      await waitFor("!document.querySelector('#command-panel').hidden");
+      assert.equal(
+        await evaluate("document.querySelector('#command-title').textContent"),
+        command.endsWith("reload")
+          ? "Turn in progress"
+          : command.endsWith("show")
+            ? "Identity command"
+            : "Identity",
+      );
+      await key("Escape");
+    }
+    assert.equal(identityReads, 2);
+    assert.equal(identityReloads, 0);
+    assert.equal(await evaluate("document.querySelector('#chat-status').textContent"), "Working…");
+    console.log(
+      "PASS: identity inspection stays available while busy; reload and unsupported show never reach IPC.",
+    );
     const toolContent =
       "  <script>literal output</script>\n" +
       Array.from({ length: 80 }, (_, index) => `Line ${index + 1}`).join("\n") +

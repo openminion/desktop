@@ -569,6 +569,71 @@ async function check() {
     );
     assert.equal(await evaluate("document.querySelectorAll('.message.assistant').length"), 2);
     await evaluate("document.querySelector('#close-command').click()");
+    await submit("/tasks");
+    await waitFor("document.querySelector('#schedule-name') !== null");
+    await evaluate(`document.querySelector('#schedule-name').value = 'Slash task proof';
+      document.querySelector('#schedule-instruction').value = 'Reply with task proof. Do not use tools.';
+      document.querySelector('#schedule-value').value = '2099-02-01T12:00';
+      document.querySelector('.schedule-form').requestSubmit()`);
+    await waitFor(
+      "[...document.querySelectorAll('.runtime-task h3')].some(node => node.textContent === 'Slash task proof')",
+    );
+    const work = await runCommand(
+      executable,
+      [...args, "tasks", "list", "--session", activeId, "--agent-id", active.agent, "--json"],
+      30_000,
+    );
+    assert.equal(work.exitCode, 0, work.stderr);
+    const task = JSON.parse(work.stdout).tasks.find((item) => item.title === "Slash task proof");
+    assert.ok(task);
+    await submit(`/tasks run-now ${task.id}`);
+    await waitFor(
+      "document.querySelector('#command-result').textContent.includes('queued for task')",
+    );
+    const receipt = await evaluate("document.querySelector('#command-result').textContent");
+    const runId = receipt.match(/Run (\S+) queued for task/)[1];
+    const taskReadback = await runCommand(
+      executable,
+      [
+        ...args,
+        "tasks",
+        "show",
+        task.id,
+        "--session",
+        activeId,
+        "--agent-id",
+        active.agent,
+        "--json",
+      ],
+      30_000,
+    );
+    assert.equal(taskReadback.exitCode, 0, taskReadback.stderr);
+    assert.ok(JSON.parse(taskReadback.stdout).task.recent_runs.some((run) => run.run_id === runId));
+    await submit("/tasks scheduler-status");
+    await waitFor(
+      "document.querySelector('#command-result').textContent.includes('Global scheduler:')",
+    );
+    const scheduler = await runCommand(
+      executable,
+      [
+        ...args,
+        "tasks",
+        "scheduler",
+        "status",
+        "--session",
+        activeId,
+        "--agent-id",
+        active.agent,
+        "--json",
+      ],
+      30_000,
+    );
+    assert.equal(scheduler.exitCode, 0, scheduler.stderr);
+    assert.equal(JSON.parse(scheduler.stdout).ok, true);
+    console.log(
+      "PASS: GUI-created schedule runs through /tasks run-now with canonical CLI run-ID readback; scheduler-status uses the real CLI.",
+    );
+    await evaluate("document.querySelector('#close-command').click()");
     const changed = await runCommand(
       executable,
       [...args, "sessions", "set-status", activeId, "paused"],
