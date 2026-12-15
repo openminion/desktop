@@ -119,6 +119,60 @@ function namesApi(): NativeApi["chatNames"] {
 
 describe("renderer computer observation", () => {
   it.each([
+    ["/identity", true, "read"],
+    ["/identity VERIFY", true, "read"],
+    ["/identity reload", true, null],
+    ["/identity reload", false, "reload"],
+    ["/identity show", false, null],
+    ["/identity verify extra", false, null],
+  ] as const)(
+    "matches Focus identity admission for %s with busy=%s",
+    async (command, busy, action) => {
+      const api = approvalRendererApi(vi.fn());
+      api.sessions.events = async () => ({
+        ok: true,
+        value: { events: [], nextCursor: "0", hasMore: false },
+      });
+      api.identity = {
+        read: vi.fn().mockResolvedValue({ ok: true, value: { profiles: [] } }),
+        reload: vi.fn().mockResolvedValue({ ok: true, value: { profiles: [] } }),
+        verify: vi.fn(),
+        save: vi.fn(),
+      };
+      vi.mocked(api.turns.submit).mockResolvedValue({
+        ok: true,
+        value: { sessionId: "session-1", traceId: "trace-1", requestId: "request-1" },
+      });
+      vi.stubGlobal("window", { addEventListener: vi.fn() });
+      try {
+        const page = new FixtureDocument();
+        await mount(api, page.asDocument());
+        if (busy) {
+          page.element("composer").value = "Keep working";
+          page.element("composer-form").dispatch("submit");
+          await vi.waitFor(() => expect(page.element("chat-status").textContent).toBe("Working…"));
+        }
+        page.element("composer").value = command;
+        page.element("composer").dispatch("keydown", { key: "Enter" });
+        if (action) {
+          await vi.waitFor(() => expect(api.identity[action]).toHaveBeenCalledOnce());
+          expect(api.identity[action === "read" ? "reload" : "read"]).not.toHaveBeenCalled();
+        } else {
+          expect(api.identity.read).not.toHaveBeenCalled();
+          expect(api.identity.reload).not.toHaveBeenCalled();
+          expect(page.element("command-title").textContent).toBe(
+            busy && command === "/identity reload" ? "Turn in progress" : "Identity command",
+          );
+        }
+        expect(api.turns.submit).toHaveBeenCalledTimes(busy ? 1 : 0);
+        expect(api.turns.cancel).not.toHaveBeenCalled();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
+  it.each([
     ["/help", "/editor  ", "Desktop composer"],
     ["/tools", "Activate profile…", "Tool access"],
     ["/tools", "Deactivate profile…", "Tool access"],

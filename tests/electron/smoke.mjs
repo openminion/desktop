@@ -741,7 +741,7 @@ async function check() {
       status: "active",
       createdAt: "2026-10-06T00:00:00Z",
       updatedAt: "2026-10-06T00:00:00Z",
-      activeAgentId: null,
+      activeAgentId: "openminion",
       model: { provider: null, modelId: null },
       projectId: null,
       eventCursor: "0",
@@ -1216,6 +1216,38 @@ async function check() {
     await key("Escape");
     console.log(
       "PASS: task slash commands use scoped IPC; active turns block run-now and permit scheduler status.",
+    );
+    let identityReads = 0;
+    let identityReloads = 0;
+    ipcMain.removeHandler(IPC_CHANNELS.identityRead);
+    ipcMain.handle(IPC_CHANNELS.identityRead, () => {
+      identityReads++;
+      return { ok: true, value: { profiles: [] } };
+    });
+    ipcMain.removeHandler(IPC_CHANNELS.identityReload);
+    ipcMain.handle(IPC_CHANNELS.identityReload, () => {
+      identityReloads++;
+      return { ok: true, value: { profiles: [] } };
+    });
+    for (const command of ["/identity", "/identity verify", "/identity reload", "/identity show"]) {
+      await window.webContents.insertText(command);
+      await key("Return");
+      await waitFor("!document.querySelector('#command-panel').hidden");
+      assert.equal(
+        await evaluate("document.querySelector('#command-title').textContent"),
+        command.endsWith("reload")
+          ? "Turn in progress"
+          : command.endsWith("show")
+            ? "Identity command"
+            : "Identity",
+      );
+      await key("Escape");
+    }
+    assert.equal(identityReads, 2);
+    assert.equal(identityReloads, 0);
+    assert.equal(await evaluate("document.querySelector('#chat-status').textContent"), "Working…");
+    console.log(
+      "PASS: identity inspection stays available while busy; reload and unsupported show never reach IPC.",
     );
     const toolContent =
       "  <script>literal output</script>\n" +

@@ -125,6 +125,10 @@ and target. Desktop continues CLI-created conversations without rebinding them
 to the identity used for new GUI sessions. Working-directory scope and the
 broader `/resume` picker remain separate gaps.
 
+The identity command accepts only `/identity`, `/identity verify`, and
+`/identity reload`, matching Focus. During a turn, inspection and verification
+remain available; reload requires an idle conversation.
+
 Desktop Settings and `/identity`, `/identity verify`, and `/identity reload`
 read the same OpenMinion identity files through fixed CLI operations under the
 Desktop-owned config and data roots. Show and verify report the active
