@@ -119,6 +119,63 @@ function namesApi(): NativeApi["chatNames"] {
 
 describe("renderer computer observation", () => {
   it.each([
+    ["/timeline", false, "session-1"],
+    ["/timeline another-session", false, "another-session"],
+    ["/timeline", true, null],
+    ["/timeline another-session", true, null],
+    ["/timeline one two", false, null],
+  ] as const)(
+    "routes %s with busy=%s to the canonical timeline",
+    async (command, busy, sessionId) => {
+      const api = approvalRendererApi(vi.fn());
+      api.sessions.events = async () => ({
+        ok: true,
+        value: { events: [], nextCursor: "0", hasMore: false },
+      });
+      api.reports = {
+        read: vi.fn().mockResolvedValue({
+          ok: true,
+          value: { kind: "timeline", text: "Saved session timeline" },
+        }),
+      };
+      vi.mocked(api.turns.submit).mockResolvedValue({
+        ok: true,
+        value: { sessionId: "session-1", traceId: "trace-1", requestId: "request-1" },
+      });
+      vi.stubGlobal("window", { addEventListener: vi.fn() });
+      try {
+        const page = new FixtureDocument();
+        await mount(api, page.asDocument());
+        if (busy) {
+          page.element("composer").value = "Keep working";
+          page.element("composer-form").dispatch("submit");
+          await vi.waitFor(() => expect(page.element("chat-status").textContent).toBe("Working…"));
+        }
+        page.element("composer").value = command;
+        page.element("composer").dispatch("keydown", { key: "Enter" });
+        expect(page.element("session-timeline").disabled).toBe(busy);
+        if (sessionId) {
+          await vi.waitFor(() =>
+            expect(page.element("command-result").children[0]?.textContent).toBe(
+              "Saved session timeline",
+            ),
+          );
+          expect(api.reports.read).toHaveBeenCalledExactlyOnceWith({ kind: "timeline", sessionId });
+        } else {
+          expect(api.reports.read).not.toHaveBeenCalled();
+          expect(page.element("command-title").textContent).toBe(
+            busy ? "Turn in progress" : "Session timeline",
+          );
+        }
+        expect(api.turns.submit).toHaveBeenCalledTimes(busy ? 1 : 0);
+        expect(api.turns.cancel).not.toHaveBeenCalled();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
+  it.each([
     ["/identity", true, "read"],
     ["/identity VERIFY", true, "read"],
     ["/identity reload", true, null],
@@ -7453,6 +7510,7 @@ class FixtureDocument {
     "session-context-rename",
     "rename-session",
     "inspect-session",
+    "session-timeline",
     "scheduled-work",
     "export-session",
     "rename-dialog",

@@ -1,7 +1,7 @@
 # Desktop Commands and Focus Parity
 
 Status: active
-Last updated: 2026-11-12
+Last updated: 2026-12-21
 
 Purpose: describe Desktop's current local slash-command UI and the remaining
 Desktop transport work needed for the broader OpenMinion Focus surface.
@@ -20,6 +20,13 @@ can expose different capabilities; check **Settings → Runtime → Technical de
 for the installed version. See [Runtime Updates](getting-started.md#runtime-updates).
 
 ## Using Commands
+
+**Conversation actions (⋯) → Session timeline** or `/timeline [session-id]`
+shows a compact saved history for the current conversation
+or the exact session ID provided. It requires an idle conversation and a runtime
+with `sessions timeline`; local drafts have no saved timeline. The report uses
+Core's default 500-entry limit. An unsupported runtime or unknown session shows
+an error instead of reconstructing history in Desktop.
 
 Type `/` in the composer, click its `/` button, or press Command+K (Ctrl+K
 elsewhere). Use the arrow keys to select a command. Enter runs it; Tab completes
@@ -56,6 +63,7 @@ to send a literal leading slash: `//path/to/file` sends `/path/to/file`.
 | `/learning`             | Show the skill-learning suggestion summary or inspect one exact proposal ID through the public daemon API. Review and apply remain operator CLI actions.                                                                  |
 | `/identity`             | Show the selected conversation agent's canonical identity. Add `verify` to inspect source/render status or `reload` to restart the app-owned daemon and refresh cached identity policy.                                  |
 | `/tokens`               | Request the selected session's canonical durable token report. Pinned PyPI may report daemon-created sessions unavailable; no usage is fabricated.                                                                        |
+| `/timeline [session-id]` | Read the selected or explicit saved session’s canonical timeline while idle. Requires a runtime with `sessions timeline`. |
 | `/export`               | Save the selected conversation as Markdown through a native file chooser and the CLI transcript exporter.                                                                                                                 |
 | `/status`               | Show connection, selected task, active agent, reported model, and turn status.                                                                                                                                            |
 | `/model`                | Read the selected conversation’s current agent, provider, and model from the daemon; changing models is not supported here yet.                                                                                                                                   |
@@ -141,7 +149,7 @@ and reading position can be retained.
 
 The skill catalog follows the conversation’s current agent, including its configured default. It lists stored records; Focus configured-only entries and eligibility filtering are not yet represented.
 
-Except for task and delegation commands, `/identity verify`, `/identity reload`,
+Except for task and delegation commands, `/timeline [session-id]`, `/identity verify`, `/identity reload`,
 `/details [on|off|quiet|toggle]`, `/agents <exact-id-or-name>`, `/skills <skill-id>`, `/learning <proposal-id>`, `/help <connected-command>`, `/tools status`, `/tools list`, `/tools activate [profile]`, `/tools deactivate [profile]`, `/graph status`, and `/new session`, commands currently take no arguments. Bare agent/tool/skill/learning queries, token reports, graph help/status, and export remain available during a turn. Agent filtering and tool queries with arguments wait for the turn to finish, matching Focus admission. Command-specific help remains available. Export includes only messages already saved by OpenMinion. Model/provider
 fields can say “Not reported” when the daemon session metadata omits them.
 

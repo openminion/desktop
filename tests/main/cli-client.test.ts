@@ -744,6 +744,61 @@ describe("PyPI CLI client", () => {
     expect(run).toHaveBeenCalledTimes(2);
   });
 
+  it("reads canonical session timelines without accepting CLI flags or replacing runtime errors", async () => {
+    const run = vi
+      .fn()
+      .mockResolvedValue({ exitCode: 0, stdout: "Session timeline\n", stderr: "" });
+    const context = () => ({ executable: "openminion", args: ["--config", "/private/config"] });
+    const client = new CliClient(context, run);
+    expect(await client.readReport({ kind: "timeline", sessionId: "saved" })).toEqual({
+      ok: true,
+      value: { kind: "timeline", text: "Session timeline\n" },
+    });
+    expect(run).toHaveBeenCalledExactlyOnceWith(
+      "openminion",
+      ["--config", "/private/config", "sessions", "timeline", "saved"],
+      30_000,
+    );
+    for (const input of [
+      { kind: "timeline" },
+      { kind: "timeline", sessionId: "" },
+      { kind: "timeline", sessionId: "--help" },
+      { kind: "timeline", sessionId: "saved\0" },
+      { kind: "timeline", sessionId: 42 },
+      { kind: "timeline", sessionId: "saved", arguments: "--limit 5000" },
+      { kind: "timeline", sessionId: "saved", agentFilter: "another" },
+      { kind: "timeline", sessionId: "saved", path: "/private" },
+    ])
+      expect(await client.readReport(input)).toMatchObject({
+        ok: false,
+        error: { code: "invalid_request" },
+      });
+    const draft = await client.create({});
+    if (!draft.ok) throw new Error("Draft not created");
+    expect(await client.readReport({ kind: "timeline", sessionId: draft.value.sessionId })).toEqual(
+      {
+        ok: true,
+        value: { kind: "timeline", text: "No active session." },
+      },
+    );
+    expect(
+      await new CliClient(() => null, run).readReport({ kind: "timeline", sessionId: "saved" }),
+    ).toMatchObject({ ok: false });
+    expect(run).toHaveBeenCalledTimes(1);
+    run.mockResolvedValueOnce({ exitCode: 2, stdout: "", stderr: "private diagnostic" });
+    expect(await client.readReport({ kind: "timeline", sessionId: "missing" })).toEqual({
+      ok: false,
+      error: {
+        code: "report_unavailable",
+        message:
+          "OpenMinion could not read this timeline. Check the session ID and that your runtime supports sessions timeline.",
+        retryable: false,
+        retryAfterMs: null,
+      },
+    });
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
   it("uses canonical token formatting and transcript export without renderer paths", async () => {
     const run = vi.fn().mockResolvedValue({
       exitCode: 0,
