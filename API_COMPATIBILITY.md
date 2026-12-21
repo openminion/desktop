@@ -1,7 +1,7 @@
 # OpenMinion Desktop API Compatibility
 
 Status: active
-Last updated: 2026-10-28
+Last updated: 2026-12-21
 
 Purpose: record the supported application and daemon compatibility posture for
 OpenMinion Desktop.
@@ -153,6 +153,12 @@ no update; only centrally verified, promoted records with explicit Desktop
 compatibility can become eligible.
 
 ## Reports And Transcript Export
+
+Session timelines invoke fixed `sessions timeline <session-id>` arguments and
+display the canonical text with the CLI's default 500-entry limit. Local drafts
+have no saved timeline. Unsupported runtimes and unknown sessions report failure;
+Desktop does not reconstruct the report from its visible chat or change the
+managed runtime pin.
 
 Main reads authenticated `GET /v1/agents` and `GET /v1/tools`, projecting only
 public display fields. Token reports use fixed `status tokens --session-id`

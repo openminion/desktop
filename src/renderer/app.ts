@@ -118,6 +118,11 @@ export const DESKTOP_COMMANDS = [
     usage: "/identity [verify|reload]",
   },
   { name: "/tokens", description: "Show durable token usage details" },
+  {
+    name: "/timeline",
+    description: "Show a compact timeline for a session",
+    usage: "/timeline [session-id]",
+  },
   { name: "/export", description: "Export the saved conversation" },
   {
     name: "/status",
@@ -1986,6 +1991,7 @@ export async function mount(api: NativeApi, root: Document = document): Promise<
     if (
       args.length &&
       command !== "/tools" &&
+      command !== "/timeline" &&
       command !== "/graph" &&
       command !== "/tasks" &&
       command !== "/delegate" &&
@@ -2017,13 +2023,17 @@ export async function mount(api: NativeApi, root: Document = document): Promise<
       case "/agents":
       case "/tools":
       case "/tokens":
+      case "/timeline":
       case "/learning":
       case "/mcp":
       case "/graph": {
-        if (["/agents", "/tools"].includes(command) && args.length && chat.active) {
+        if (
+          chat.active &&
+          (command === "/timeline" || (["/agents", "/tools"].includes(command) && args.length))
+        ) {
           showCommandResult(
             "Turn in progress",
-            "Finish or stop this turn before using these command arguments.",
+            "Finish or stop this turn before using this command.",
           );
           break;
         }
@@ -2031,6 +2041,7 @@ export async function mount(api: NativeApi, root: Document = document): Promise<
           | "agents"
           | "tools"
           | "tokens"
+          | "timeline"
           | "learning"
           | "mcp"
           | "graph";
@@ -2038,11 +2049,16 @@ export async function mount(api: NativeApi, root: Document = document): Promise<
           agents: "Agents",
           tools: "Tools",
           tokens: "Token usage",
+          timeline: "Session timeline",
           learning: "Skill learning",
           mcp: "MCP",
           graph: args[0] === "status" ? "Graph status" : "Graph help",
         };
-        if (kind === "tokens" && !selected) {
+        if (kind === "timeline" && args.length > 1) {
+          showCommandResult(titles[kind], "Use /timeline or /timeline <session-id>.");
+          break;
+        }
+        if ((kind === "tokens" || (kind === "timeline" && !args.length)) && !selected) {
           showCommandResult(titles[kind], "No active session.");
           break;
         }
@@ -2100,9 +2116,12 @@ export async function mount(api: NativeApi, root: Document = document): Promise<
         const sessionId = selected?.sessionId;
         showCommandResult(titles[kind], "Loading from OpenMinion…");
         const request = commandResultGeneration;
+        const reportSessionId = kind === "timeline" ? (args[0] ?? sessionId) : sessionId;
         const result = await api.reports.read({
           kind,
-          ...(sessionId && !["learning", "graph"].includes(kind) ? { sessionId } : {}),
+          ...(reportSessionId && !["learning", "graph"].includes(kind)
+            ? { sessionId: reportSessionId }
+            : {}),
           ...(kind === "graph" && args[0] === "status" ? { graphView: "status" as const } : {}),
           ...(kind === "tools" ? { toolView: (args[0] ?? "status") as "status" | "list" } : {}),
           ...(kind === "agents" && args.length
@@ -2569,6 +2588,7 @@ export async function mount(api: NativeApi, root: Document = document): Promise<
 
   for (const [button, command] of [
     [elements.inspectSession, "/status"],
+    [elements.sessionTimeline, "/timeline"],
     [elements.scheduledWork, "/tasks"],
     [elements.exportSession, "/export"],
   ] as const) {
@@ -2790,6 +2810,7 @@ export async function mount(api: NativeApi, root: Document = document): Promise<
     elements.attachFile.disabled = !richContextReady || elements.attachImage.disabled;
     elements.renameSession.disabled = !selected;
     elements.inspectSession.disabled = !selected;
+    elements.sessionTimeline.disabled = !selected || chat.active;
     elements.scheduledWork.disabled = !selected;
     elements.exportSession.disabled = !selected;
     elements.currentTitle.textContent = selected ? taskName(selected) : "New conversation";
@@ -4325,6 +4346,7 @@ function rendererElements(root: Document) {
     sessionContextRename: required(root, "session-context-rename") as HTMLButtonElement,
     renameSession: required(root, "rename-session") as HTMLButtonElement,
     inspectSession: required(root, "inspect-session") as HTMLButtonElement,
+    sessionTimeline: required(root, "session-timeline") as HTMLButtonElement,
     scheduledWork: required(root, "scheduled-work") as HTMLButtonElement,
     exportSession: required(root, "export-session") as HTMLButtonElement,
     renameDialog: required(root, "rename-dialog") as HTMLDialogElement,

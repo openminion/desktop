@@ -9,6 +9,7 @@ export type ReportInput = {
     | "agents"
     | "tools"
     | "tokens"
+    | "timeline"
     | "skills"
     | "learning"
     | "mcp"
@@ -33,6 +34,7 @@ export type ReportValue =
   | { kind: "tools"; tools: { name: string; enabled: boolean }[] }
   | { kind: "tools"; text: string }
   | { kind: "tokens"; text: string }
+  | { kind: "timeline"; text: string }
   | { kind: "skills"; agentId: string | null; skills: string[] }
   | { kind: "skills"; text: string }
   | { kind: "learning"; text: string }

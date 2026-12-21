@@ -1,11 +1,14 @@
 # OpenMinion Desktop Changelog
 
 Status: active
-Last updated: 2026-12-14
+Last updated: 2026-12-21
 
 Notable user-facing changes to OpenMinion Desktop are recorded here.
 
 ## Unreleased
+
+- Add `/timeline [session-id]` to inspect canonical saved session history on
+  runtimes that support `sessions timeline`, matching Focus's idle-only admission.
 
 These entries describe source development, not a newly published binary.
 Earlier notes retain the state at the time of each change; later entries can
