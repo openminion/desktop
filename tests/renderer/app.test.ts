@@ -1053,79 +1053,129 @@ describe("renderer status view", () => {
     );
   });
 
-  it("keeps a late queue response with its original conversation", async () => {
-    vi.stubGlobal("window", { addEventListener: vi.fn() });
-    let emit!: (event: TurnEventV1) => void;
-    let finishEnqueue!: (result: ClientResult<TurnInputQueueEntry>) => void;
-    const sessions = [
-      sessionSummary(),
-      { ...sessionSummary(), sessionId: "session-2", title: "Other conversation" },
-    ];
-    const api = approvalRendererApi(vi.fn(), sessions);
-    api.sessions.events = vi
-      .fn()
-      .mockResolvedValue({ ok: true, value: { events: [], nextCursor: null, hasMore: false } });
-    api.turns.subscribe = vi.fn((listener) => {
-      emit = listener;
-      return vi.fn();
-    });
-    api.turns.listQueue = vi.fn().mockResolvedValue({ ok: true, value: [] });
-    api.turns.submit = vi.fn().mockResolvedValue({
-      ok: true,
-      value: {
+  it.each([
+    ["Queued elsewhere", true, ""],
+    ["Newer unsent draft", true, "Newer unsent draft"],
+    ["Newer unsent draft", false, "Newer unsent draft"],
+    ["Queued elsewhere", false, "Queued elsewhere"],
+  ] as const)(
+    "preserves draft %s after a late queue response with accepted=%s",
+    async (nextDraft, accepted, expectedDraft) => {
+      vi.stubGlobal("window", { addEventListener: vi.fn() });
+      let emit!: (event: TurnEventV1) => void;
+      let finishEnqueue!: (result: ClientResult<TurnInputQueueEntry>) => void;
+      const sessions = [
+        sessionSummary(),
+        { ...sessionSummary(), sessionId: "session-2", title: "Other conversation" },
+      ];
+      const api = approvalRendererApi(vi.fn(), sessions);
+      const savedDrafts = new Map<string, string>();
+      api.drafts = {
+        load: async () => ({ ok: true, value: [] }),
+        save: vi.fn(async ({ sessionId, text }) => {
+          savedDrafts.set(sessionId, text);
+          return { ok: true as const, value: sessionId };
+        }),
+      };
+      api.sessions.events = vi
+        .fn()
+        .mockResolvedValue({ ok: true, value: { events: [], nextCursor: null, hasMore: false } });
+      api.turns.subscribe = vi.fn((listener) => {
+        emit = listener;
+        return vi.fn();
+      });
+      api.turns.listQueue = vi.fn().mockResolvedValue({ ok: true, value: [] });
+      api.turns.submit = vi.fn().mockResolvedValue({
+        ok: true,
+        value: {
+          sessionId: "session-1",
+          traceId: "trace-current",
+          requestId: "request-current",
+        },
+      });
+      api.turns.enqueue = vi.fn(
+        () =>
+          new Promise<ClientResult<TurnInputQueueEntry>>((resolve) => {
+            finishEnqueue = resolve;
+          }),
+      );
+      const page = new FixtureDocument();
+      await mount(api, page.asDocument());
+      page.element("composer").value = "Start";
+      page.element("composer").dispatch("input");
+      page.element("composer").dispatch("keydown", { key: "Enter" });
+      await vi.waitFor(() => expect(api.turns.submit).toHaveBeenCalledOnce());
+      emit({
+        schemaVersion: 1,
+        kind: "started",
         sessionId: "session-1",
         traceId: "trace-current",
         requestId: "request-current",
-      },
-    });
-    api.turns.enqueue = vi.fn(
-      () =>
-        new Promise<ClientResult<TurnInputQueueEntry>>((resolve) => {
-          finishEnqueue = resolve;
-        }),
-    );
-    const page = new FixtureDocument();
-    await mount(api, page.asDocument());
-    page.element("composer").value = "Start";
-    page.element("composer").dispatch("input");
-    page.element("composer").dispatch("keydown", { key: "Enter" });
-    await vi.waitFor(() => expect(api.turns.submit).toHaveBeenCalledOnce());
-    emit({
-      schemaVersion: 1,
-      kind: "started",
-      sessionId: "session-1",
-      traceId: "trace-current",
-      requestId: "request-current",
-    });
-    page.element("composer").value = "Queued elsewhere";
-    page.element("composer").dispatch("input");
-    page.element("composer").dispatch("keydown", { key: "Enter" });
-    await vi.waitFor(() => expect(api.turns.enqueue).toHaveBeenCalledOnce());
+      });
+      page.element("composer").value = "Queued elsewhere";
+      page.element("composer").dispatch("input");
+      page.element("composer").dispatch("keydown", { key: "Enter" });
+      await vi.waitFor(() => expect(api.turns.enqueue).toHaveBeenCalledOnce());
 
-    page
-      .sessionButtons()
-      .find((button) => button.textContent === "Other conversation")!
-      .click();
-    await vi.waitFor(() =>
-      expect(page.element("current-title").textContent).toBe("Other conversation"),
-    );
-    finishEnqueue({
-      ok: true,
-      value: {
-        queueId: "queue-1",
+      page.element("composer").value = nextDraft;
+      page.element("composer").dispatch("input");
+      page
+        .sessionButtons()
+        .find((button) => button.textContent === "Other conversation")!
+        .click();
+      await vi.waitFor(() =>
+        expect(page.element("current-title").textContent).toBe("Other conversation"),
+      );
+      page.element("composer").value = "Other conversation draft";
+      page.element("composer").dispatch("input");
+      finishEnqueue(
+        accepted
+          ? {
+              ok: true,
+              value: {
+                queueId: "queue-1",
+                sessionId: "session-1",
+                agentId: "openminion",
+                text: "Queued elsewhere",
+                status: "queued",
+                statusVersion: 1,
+                createdAt: "2026-08-19T00:00:02Z",
+                traceId: null,
+              },
+            }
+          : {
+              ok: false,
+              error: {
+                code: "queue_unavailable",
+                message: "Queue unavailable",
+                retryable: false,
+                retryAfterMs: null,
+              },
+            },
+      );
+
+      await vi.waitFor(() => expect(page.element("send").disabled).toBe(false));
+      expect(page.element("turn-queue").hidden).toBe(true);
+      expect(page.element("current-title").textContent).toBe("Other conversation");
+      expect(page.element("composer").value).toBe("Other conversation draft");
+      expect(savedDrafts.get("session-1")).toBe(expectedDraft);
+      expect(savedDrafts.get("session-2")).toBe("Other conversation draft");
+      page
+        .sessionButtons()
+        .find((button) => button.textContent !== "Other conversation")!
+        .click();
+      await vi.waitFor(() =>
+        expect(page.element("current-title").textContent).not.toBe("Other conversation"),
+      );
+      expect(page.element("composer").value).toBe(expectedDraft);
+      expect(api.turns.enqueue).toHaveBeenCalledExactlyOnceWith({
         sessionId: "session-1",
         agentId: "openminion",
         text: "Queued elsewhere",
-        status: "queued",
-        statusVersion: 1,
-        createdAt: "2026-08-19T00:00:02Z",
-        traceId: null,
-      },
-    });
-
-    await vi.waitFor(() => expect(page.element("turn-queue").hidden).toBe(true));
-    expect(page.element("current-title").textContent).toBe("Other conversation");
-  });
+      });
+      vi.unstubAllGlobals();
+    },
+  );
 
   it.each([
     [
