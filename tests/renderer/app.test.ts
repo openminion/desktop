@@ -1054,13 +1054,17 @@ describe("renderer status view", () => {
   });
 
   it.each([
-    ["Queued elsewhere", true, ""],
-    ["Newer unsent draft", true, "Newer unsent draft"],
-    ["Newer unsent draft", false, "Newer unsent draft"],
-    ["Queued elsewhere", false, "Queued elsewhere"],
+    [false, "Queued elsewhere", true, ""],
+    [false, "Newer unsent draft", true, "Newer unsent draft"],
+    [false, "Newer unsent draft", false, "Newer unsent draft"],
+    [false, "Queued elsewhere", false, "Queued elsewhere"],
+    [true, "Queued elsewhere", true, ""],
+    [true, "Newer unsent draft", true, "Newer unsent draft"],
+    [true, "Newer unsent draft", false, "Newer unsent draft"],
+    [true, "Queued elsewhere", false, "Queued elsewhere"],
   ] as const)(
-    "preserves draft %s after a late queue response with accepted=%s",
-    async (nextDraft, accepted, expectedDraft) => {
+    "handles a late queue response (returned=%s, draft=%s, accepted=%s)",
+    async (returned, nextDraft, accepted, expectedDraft) => {
       vi.stubGlobal("window", { addEventListener: vi.fn() });
       let emit!: (event: TurnEventV1) => void;
       let finishEnqueue!: (result: ClientResult<TurnInputQueueEntry>) => void;
@@ -1084,7 +1088,11 @@ describe("renderer status view", () => {
         emit = listener;
         return vi.fn();
       });
-      api.turns.listQueue = vi.fn().mockResolvedValue({ ok: true, value: [] });
+      let queued: TurnInputQueueEntry[] = [];
+      api.turns.listQueue = vi.fn(async ({ sessionId }) => ({
+        ok: true as const,
+        value: sessionId === "session-1" ? queued : [],
+      }));
       api.turns.submit = vi.fn().mockResolvedValue({
         ok: true,
         value: {
@@ -1128,21 +1136,29 @@ describe("renderer status view", () => {
       );
       page.element("composer").value = "Other conversation draft";
       page.element("composer").dispatch("input");
+      if (returned) {
+        page
+          .sessionButtons()
+          .find((button) => button.textContent !== "Other conversation")!
+          .click();
+        await vi.waitFor(() =>
+          expect(page.element("timeline").getAttribute("aria-busy")).toBe("false"),
+        );
+      }
+      const entry: TurnInputQueueEntry = {
+        queueId: "queue-1",
+        sessionId: "session-1",
+        agentId: "openminion",
+        text: "Queued elsewhere",
+        status: "queued",
+        statusVersion: 1,
+        createdAt: "2026-08-19T00:00:02Z",
+        traceId: null,
+      };
+      queued = accepted ? [entry] : [];
       finishEnqueue(
         accepted
-          ? {
-              ok: true,
-              value: {
-                queueId: "queue-1",
-                sessionId: "session-1",
-                agentId: "openminion",
-                text: "Queued elsewhere",
-                status: "queued",
-                statusVersion: 1,
-                createdAt: "2026-08-19T00:00:02Z",
-                traceId: null,
-              },
-            }
+          ? { ok: true, value: entry }
           : {
               ok: false,
               error: {
@@ -1154,20 +1170,29 @@ describe("renderer status view", () => {
             },
       );
 
-      await vi.waitFor(() => expect(page.element("send").disabled).toBe(false));
-      expect(page.element("turn-queue").hidden).toBe(true);
-      expect(page.element("current-title").textContent).toBe("Other conversation");
-      expect(page.element("composer").value).toBe("Other conversation draft");
+      if (returned) {
+        await vi.waitFor(() => {
+          expect(page.element("composer").value).toBe(expectedDraft);
+          if (accepted) expect(page.element("turn-queue").hidden).toBe(false);
+          else expect(page.element("chat-status").textContent).toBe("Queue unavailable");
+        });
+      } else {
+        await vi.waitFor(() => expect(page.element("send").disabled).toBe(false));
+        expect(page.element("turn-queue").hidden).toBe(true);
+        expect(page.element("current-title").textContent).toBe("Other conversation");
+        expect(page.element("composer").value).toBe("Other conversation draft");
+        page
+          .sessionButtons()
+          .find((button) => button.textContent !== "Other conversation")!
+          .click();
+        await vi.waitFor(() =>
+          expect(page.element("timeline").getAttribute("aria-busy")).toBe("false"),
+        );
+      }
       expect(savedDrafts.get("session-1")).toBe(expectedDraft);
       expect(savedDrafts.get("session-2")).toBe("Other conversation draft");
-      page
-        .sessionButtons()
-        .find((button) => button.textContent !== "Other conversation")!
-        .click();
-      await vi.waitFor(() =>
-        expect(page.element("current-title").textContent).not.toBe("Other conversation"),
-      );
       expect(page.element("composer").value).toBe(expectedDraft);
+      expect(page.element("turn-queue-list").children).toHaveLength(accepted ? 1 : 0);
       expect(api.turns.enqueue).toHaveBeenCalledExactlyOnceWith({
         sessionId: "session-1",
         agentId: "openminion",

@@ -3833,7 +3833,7 @@ export async function mount(api: NativeApi, root: Document = document): Promise<
         text: message,
       });
       savingSubmission = false;
-      if (generation !== selectionGeneration || selected?.sessionId !== sessionId) {
+      if (selected?.sessionId !== sessionId) {
         if (result.ok && drafts.get(sessionId) === draft) await saveDraft(sessionId, "");
         renderChat();
         return;
@@ -3842,9 +3842,13 @@ export async function mount(api: NativeApi, root: Document = document): Promise<
         showError(result.error);
         return;
       }
-      queuedInputs.push(result.value);
       if (elements.composer.value === draft) elements.composer.value = "";
       await saveDraft(sessionId, elements.composer.value);
+      if (generation !== selectionGeneration) {
+        await refreshQueue(sessionId);
+        return;
+      }
+      queuedInputs.push(result.value);
       queueMessage = "";
       renderChat();
       return;

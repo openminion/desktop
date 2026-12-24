@@ -7,6 +7,10 @@ Notable user-facing changes to OpenMinion Desktop are recorded here.
 
 ## Unreleased
 
+- Reconcile queued-message results when returning to a conversation before the
+  request finishes: show the current queue or rejection and clear only the
+  unchanged accepted draft.
+
 - Preserve newer unsent drafts when a queued-message acknowledgement arrives
   after switching conversations. Only the unchanged, accepted message is cleared.
 
