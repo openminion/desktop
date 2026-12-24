@@ -7,6 +7,9 @@ Notable user-facing changes to OpenMinion Desktop are recorded here.
 
 ## Unreleased
 
+- Preserve newer unsent drafts when a queued-message acknowledgement arrives
+  after switching conversations. Only the unchanged, accepted message is cleared.
+
 - Add `/timeline [session-id]` to inspect canonical saved session history on
   runtimes that support `sessions timeline`, matching Focus's idle-only admission.
 

@@ -3834,7 +3834,7 @@ export async function mount(api: NativeApi, root: Document = document): Promise<
       });
       savingSubmission = false;
       if (generation !== selectionGeneration || selected?.sessionId !== sessionId) {
-        if (result.ok) await saveDraft(sessionId, "");
+        if (result.ok && drafts.get(sessionId) === draft) await saveDraft(sessionId, "");
         renderChat();
         return;
       }
