@@ -44,6 +44,7 @@ import type {
   SessionSummaryV1,
   TurnEventV1,
   TurnInputQueueEntry,
+  TurnSubmitValue,
 } from "../../src/shared/contracts.js";
 
 function mount(api: NativeApi, root: Document): Promise<void> {
@@ -1199,6 +1200,168 @@ describe("renderer status view", () => {
         text: "Queued elsewhere",
       });
       vi.unstubAllGlobals();
+    },
+  );
+
+  describe.each(["Move up", "Move down", "Remove", "Run next"] as const)(
+    "%s queue control",
+    (action) => {
+      it.each([
+        [true, true],
+        [true, false],
+        [false, true],
+        [false, false],
+      ])("handles a late result (returned=%s, accepted=%s)", async (returned, accepted) => {
+        vi.stubGlobal("window", { addEventListener: vi.fn() });
+        let emit!: (event: TurnEventV1) => void;
+        let finish!: (result: ClientResult<TurnInputQueueEntry | TurnSubmitValue>) => void;
+        const pending = new Promise<ClientResult<TurnInputQueueEntry | TurnSubmitValue>>(
+          (resolve) => {
+            finish = resolve;
+          },
+        );
+        const first: TurnInputQueueEntry = {
+          queueId: "queue-1",
+          sessionId: "session-1",
+          agentId: "openminion",
+          text: "First queued",
+          status: "queued",
+          statusVersion: 1,
+          createdAt: "2026-08-19T00:00:02Z",
+          traceId: null,
+        };
+        const second = { ...first, queueId: "queue-2", text: "Second queued" };
+        let queued = [first, second];
+        const api = approvalRendererApi(vi.fn(), [
+          sessionSummary(),
+          { ...sessionSummary(), sessionId: "session-2", title: "Other conversation" },
+        ]);
+        api.sessions.events = vi.fn().mockResolvedValue({
+          ok: true,
+          value: { events: [], nextCursor: null, hasMore: false },
+        });
+        api.turns.subscribe = vi.fn((listener) => {
+          emit = listener;
+          return vi.fn();
+        });
+        api.turns.listQueue = vi.fn(async ({ sessionId }) => ({
+          ok: true as const,
+          value: sessionId === "session-1" ? queued : [],
+        }));
+        api.turns.move = vi.fn().mockReturnValue(pending);
+        api.turns.drop = vi.fn().mockReturnValue(pending);
+        api.turns.cancelAndRunNext = vi.fn().mockReturnValue(pending);
+        api.turns.submit = vi.fn().mockResolvedValue({
+          ok: true,
+          value: { sessionId: "session-1", traceId: "trace-current", requestId: "request-current" },
+        });
+        const page = new FixtureDocument();
+        await mount(api, page.asDocument());
+        page.element("composer").value = "Start";
+        page.element("composer").dispatch("input");
+        page.element("composer").dispatch("keydown", { key: "Enter" });
+        await vi.waitFor(() => expect(api.turns.submit).toHaveBeenCalledOnce());
+        emit({
+          schemaVersion: 1,
+          kind: "started",
+          sessionId: "session-1",
+          traceId: "trace-current",
+          requestId: "request-current",
+        });
+        page.element("composer").value = "Keep this draft";
+        page.element("composer").dispatch("input");
+        const entry = action === "Move up" ? second : first;
+        if (action === "Run next") page.element("run-next").click();
+        else
+          page
+            .element("turn-queue-list")
+            .descendants()
+            .find((item) => item.getAttribute("aria-label") === `${action}: ${entry.text}`)!
+            .click();
+        if (action === "Run next") {
+          expect(api.turns.cancelAndRunNext).toHaveBeenCalledExactlyOnceWith({
+            sessionId: "session-1",
+            traceId: "trace-current",
+            agentId: "openminion",
+            expectedQueueId: first.queueId,
+          });
+        } else {
+          const input = { sessionId: "session-1", queueId: entry.queueId, statusVersion: 1 };
+          if (action === "Remove") expect(api.turns.drop).toHaveBeenCalledExactlyOnceWith(input);
+          else
+            expect(api.turns.move).toHaveBeenCalledExactlyOnceWith({
+              ...input,
+              ...(action === "Move up"
+                ? { beforeQueueId: first.queueId }
+                : { afterQueueId: second.queueId }),
+            });
+        }
+        page
+          .sessionButtons()
+          .find((button) => button.textContent === "Other conversation")!
+          .click();
+        await vi.waitFor(() =>
+          expect(page.element("timeline").getAttribute("aria-busy")).toBe("false"),
+        );
+        page.element("composer").value = "Other draft";
+        page.element("composer").dispatch("input");
+        if (returned) {
+          page
+            .sessionButtons()
+            .find((button) => button.textContent !== "Other conversation")!
+            .click();
+          await vi.waitFor(() =>
+            expect(page.element("timeline").getAttribute("aria-busy")).toBe("false"),
+          );
+        }
+        if (accepted) queued = action.startsWith("Move") ? [second, first] : [second];
+        finish(
+          accepted
+            ? {
+                ok: true,
+                value:
+                  action === "Run next"
+                    ? { sessionId: "session-1", traceId: "trace-next", requestId: "request-next" }
+                    : {
+                        ...entry,
+                        status: action === "Remove" ? "dropped" : "queued",
+                        statusVersion: 2,
+                      },
+              }
+            : {
+                ok: false,
+                error: {
+                  code: "queue_conflict",
+                  message: "Queue changed",
+                  retryable: false,
+                  retryAfterMs: null,
+                },
+              },
+        );
+        await pending;
+        if (!returned) {
+          expect(page.element("turn-queue").hidden).toBe(true);
+          expect(page.element("turn-queue-status").textContent).toBe("");
+          expect(page.element("composer").value).toBe("Other draft");
+          page
+            .sessionButtons()
+            .find((button) => button.textContent !== "Other conversation")!
+            .click();
+          await vi.waitFor(() =>
+            expect(page.element("timeline").getAttribute("aria-busy")).toBe("false"),
+          );
+        }
+        await vi.waitFor(() => {
+          expect(
+            page.element("turn-queue-list").children.map((item) => item.children[0]!.textContent),
+          ).toEqual(queued.map((item) => item.text));
+          expect(page.element("turn-queue-status").textContent).toBe(
+            returned && !accepted ? "Queue changed" : "",
+          );
+        });
+        expect(page.element("composer").value).toBe("Keep this draft");
+        vi.unstubAllGlobals();
+      });
     },
   );
 
