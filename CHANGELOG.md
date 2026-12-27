@@ -7,6 +7,10 @@ Notable user-facing changes to OpenMinion Desktop are recorded here.
 
 ## Unreleased
 
+- Keep queue move, remove, and run-next results visible after switching away
+  and returning to a conversation. Refresh accepted changes and show rejected
+  actions without altering another conversation or its draft.
+
 - Reconcile queued-message results when returning to a conversation before the
   request finishes: show the current queue or rejection and clear only the
   unchanged accepted draft.

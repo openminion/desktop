@@ -2693,13 +2693,12 @@ export async function mount(api: NativeApi, root: Document = document): Promise<
           button.setAttribute("aria-label", `${control.label}: ${entry.text}`);
           button.disabled = queuePending || control.disabled;
           button.addEventListener("click", async () => {
-            const generation = selectionGeneration;
             queuePending = true;
             queueMessage = "";
             renderChat();
             const result = await control.run();
             queuePending = false;
-            if (generation !== selectionGeneration || selected?.sessionId !== entry.sessionId) {
+            if (selected?.sessionId !== entry.sessionId) {
               renderChat();
               return;
             }
@@ -3974,7 +3973,6 @@ export async function mount(api: NativeApi, root: Document = document): Promise<
   elements.runNext.addEventListener("click", async () => {
     const next = queuedInputs[0];
     if (!next || !selected?.activeAgentId || !chat.traceId || queuePending) return;
-    const generation = selectionGeneration;
     queuePending = true;
     queueMessage = "Stopping the current response and starting the next prompt…";
     pendingRunNext = { sessionId: next.sessionId, text: next.text };
@@ -3986,12 +3984,12 @@ export async function mount(api: NativeApi, root: Document = document): Promise<
       expectedQueueId: next.queueId,
     });
     queuePending = false;
-    if (generation !== selectionGeneration || selected?.sessionId !== next.sessionId) {
+    if (selected?.sessionId !== next.sessionId) {
       if (!result.ok) pendingRunNext = null;
       renderChat();
       return;
     }
-    if (result.ok) await refreshQueue(next.sessionId, generation);
+    if (result.ok) await refreshQueue(next.sessionId);
     else {
       pendingRunNext = null;
       queueMessage = result.error.message;
