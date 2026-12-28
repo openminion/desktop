@@ -1,11 +1,13 @@
 # OpenMinion Desktop Changelog
 
 Status: active
-Last updated: 2026-12-21
+Last updated: 2026-12-28
 
 Notable user-facing changes to OpenMinion Desktop are recorded here.
 
 ## Unreleased
+
+## 0.0.17 - 2026-12-28
 
 - Keep queue move, remove, and run-next results visible after switching away
   and returning to a conversation. Refresh accepted changes and show rejected
