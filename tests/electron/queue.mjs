@@ -431,7 +431,7 @@ function withTaskUpdate(body, message) {
     (body.tools ?? []).map((tool) => [tool.function.name, tool.function.parameters]),
   );
   const selected = message.tool_calls.find((call) =>
-    schemas.get(call.function.name)?.required?.includes("task_update"),
+    Object.hasOwn(schemas.get(call.function.name)?.properties ?? {}, "task_update"),
   );
   if (!selected) return message;
   const snapshot = [...(body.messages ?? [])]

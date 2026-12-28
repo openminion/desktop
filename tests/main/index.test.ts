@@ -1757,6 +1757,7 @@ class CaptureFixtureDocument {
     "session-context-rename",
     "rename-session",
     "inspect-session",
+    "session-timeline",
     "scheduled-work",
     "export-session",
     "rename-dialog",

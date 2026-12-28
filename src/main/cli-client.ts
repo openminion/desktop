@@ -931,6 +931,26 @@ export class CliClient {
           throw protocolError("report_unavailable", "OpenMinion could not read the graph report.");
         return { kind: "graph", text: result.stdout };
       }
+      if (value.kind === "timeline") {
+        if (Object.keys(value).some((key) => !["kind", "sessionId"].includes(key)))
+          throw protocolError("invalid_request", "Choose a session timeline.");
+        const { sessionId } = validateLoadInput({ sessionId: value.sessionId } as SessionLoadInput);
+        if (sessionId.startsWith("-") || sessionId.includes("\0"))
+          throw protocolError("invalid_request", "Choose a saved conversation.");
+        if (this.#drafts.has(sessionId)) return { kind: "timeline", text: "No active session." };
+        const context = this.#requireContext();
+        const result = await this.#run(
+          context.executable,
+          [...context.args, "sessions", "timeline", sessionId],
+          30_000,
+        );
+        if (result.exitCode !== 0)
+          throw protocolError(
+            "report_unavailable",
+            "OpenMinion could not read this timeline. Check the session ID and that your runtime supports sessions timeline.",
+          );
+        return { kind: "timeline", text: result.stdout };
+      }
       if (value.kind === "tokens") {
         const { sessionId } = validateLoadInput({
           sessionId: value.sessionId,
@@ -953,7 +973,7 @@ export class CliClient {
       }
       throw protocolError(
         "invalid_request",
-        "Choose agents, tools, tokens, skills, MCP, or graph.",
+        "Choose agents, tools, tokens, timeline, skills, MCP, or graph.",
       );
     });
   }

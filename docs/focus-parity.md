@@ -1,7 +1,7 @@
 # Focus Parity Contract
 
 Status: active
-Last updated: 2026-11-16
+Last updated: 2026-12-21
 
 Purpose: define Desktop as the GUI representation of OpenMinion Focus/CLI and
 record the integration required to make their behavior match.
@@ -182,6 +182,14 @@ current saved-task picker does not establish Focus directory and non-empty
 history filtering. Broader catalog discovery remains a gap.
 
 ## Connected Reports And Export
+
+`/timeline [<session-id>]` uses the selected conversation when no ID is supplied,
+or reads the exact session ID supplied. It calls public `sessions timeline` and
+displays the canonical report, retaining its default 500-entry limit. Like Focus,
+the command waits for the current turn to finish. A local draft has no active
+session timeline; unknown sessions or runtimes lacking the command report failure
+without a second implementation. This source integration does not qualify the
+older managed bootstrap runtime or complete the broader session parity work.
 
 On pinned PyPI 0.0.29, `/agents` (`/agent`) reads `GET /v1/agents`, backed by
 Focus's agent-discovery owner. An exact ID or display name filters the returned

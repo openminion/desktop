@@ -1052,6 +1052,45 @@ async function check() {
     console.log(
       "PASS: conversation details and export are available through the native menu, preserving focus and saved drafts.",
     );
+    let timelineInput;
+    ipcMain.removeHandler(IPC_CHANNELS.reportsRead);
+    ipcMain.handle(IPC_CHANNELS.reportsRead, (_event, input) => {
+      timelineInput = input;
+      return { ok: true, value: { kind: "timeline", text: "Saved timeline from OpenMinion" } };
+    });
+    for (const [command, sessionId] of [
+      ["/timeline", toolSession.sessionId],
+      ["/timeline another-session", "another-session"],
+    ]) {
+      await window.webContents.insertText(command);
+      await key("Return");
+      await waitFor(
+        "document.querySelector('#command-result p').textContent === 'Saved timeline from OpenMinion'",
+      );
+      assert.deepEqual(timelineInput, { kind: "timeline", sessionId });
+      await key("Escape");
+    }
+    console.log(
+      "PASS: timeline commands use the sandboxed report bridge with current or explicit session scope.",
+    );
+    await window.webContents.insertText("Unsent timeline draft");
+    await evaluate("document.querySelector('[popovertarget=task-actions]').click()");
+    await click("session-timeline");
+    await waitFor(
+      "document.querySelector('#command-result p').textContent === 'Saved timeline from OpenMinion'",
+    );
+    assert.deepEqual(timelineInput, { kind: "timeline", sessionId: toolSession.sessionId });
+    assert.equal(
+      await evaluate("document.querySelector('#composer').value"),
+      "Unsent timeline draft",
+    );
+    assert.equal(
+      await evaluate("document.querySelector('#task-actions').matches(':popover-open')"),
+      false,
+    );
+    await key("Escape");
+    await evaluate("document.querySelector('#composer').select()");
+    await key("Backspace");
     let finishSkill;
     ipcMain.removeHandler(IPC_CHANNELS.reportsRead);
     ipcMain.handle(IPC_CHANNELS.reportsRead, (_event, input) =>

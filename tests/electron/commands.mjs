@@ -436,6 +436,33 @@ async function check() {
     );
     const active = catalog.find((item) => item.id === activeId);
     assert.ok(active);
+    const timeline = await runCommand(
+      executable,
+      [...args, "sessions", "timeline", activeId],
+      30_000,
+    );
+    assert.equal(timeline.exitCode, 0, timeline.stderr);
+    assert.ok(timeline.stdout.includes("Create a provider-free command test conversation."));
+    for (const command of ["/timeline", `/timeline ${activeId}`]) {
+      await submit(command);
+      await waitFor(
+        "document.querySelector('#command-title').textContent === 'Session timeline' && !document.querySelector('#command-result p').textContent.includes('Loading from OpenMinion')",
+      );
+      assert.equal(
+        await evaluate("document.querySelector('#command-result p').textContent"),
+        timeline.stdout,
+      );
+    }
+    await submit("/timeline missing-desktop-test-session");
+    await waitFor(
+      "document.querySelector('#command-result p').textContent.includes('Check the session ID')",
+    );
+    assert.equal(await evaluate("document.querySelectorAll('.message.assistant').length"), 2);
+    console.log(
+      "PASS: current and explicit session timelines match real CLI output; unknown sessions report failure without inference.",
+    );
+    await submit("/sessions");
+    await waitFor("!!document.querySelector('.session-option[aria-current=true]')");
     const queueProof = await evaluate(`(async () => {
       const turns = window.openminion.turns;
       const first = await turns.enqueue({sessionId:${JSON.stringify(active.id)},agentId:${JSON.stringify(active.agent)},text:'First queued prompt'});
