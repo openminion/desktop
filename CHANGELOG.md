@@ -1,11 +1,18 @@
 # OpenMinion Desktop Changelog
 
 Status: active
-Last updated: 2026-12-28
+Last updated: 2026-12-30
 
 Notable user-facing changes to OpenMinion Desktop are recorded here.
 
 ## Unreleased
+
+## 0.0.18 - 2026-12-30
+
+This unsigned development release refreshes the all-platform Desktop packages
+from the reviewed 0.0.17 source. It includes no application feature changes
+after 0.0.17 and is not signed, notarized, stable, or eligible for automatic
+application updates.
 
 ## 0.0.17 - 2026-12-28
 
